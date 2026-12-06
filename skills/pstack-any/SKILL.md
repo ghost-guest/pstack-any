@@ -1,6 +1,6 @@
 ---
 name: pstack-any
-description: Verification-first engineering workflow distilled from pstack, harness-neutral, with an X evidence pipeline and a multi-agent planner. Use when the user names pstack-any or asks for pstack mode; route a non-trivial bug fix, feature, refactor, perf, review, or autonomous run to one playbook, fan it out when it splits cleanly, and finish with real evidence.
+description: Verification-first engineering workflow distilled from pstack, harness-neutral. Use when the user names pstack-any or asks for pstack mode; then route a non-trivial bug fix, feature, refactor, perf, review, or autonomous run to one playbook and finish with real evidence.
 ---
 
 # pstack-any
@@ -118,7 +118,7 @@ Never read the original pstack tree at runtime.
 
 ## Understanding skills
 
-Six hub skills stay separate; never copy or paraphrase them. Read `~/Desktop/skillHUB/<name>/SKILL.md` in full first:
+Six companion skills live as siblings of this directory; never copy or paraphrase them. Read `../<name>/SKILL.md` in full first. If a sibling is not installed, say so once and continue without it:
 
 - **why** (why is it like this) · **how** (how does it run, read-only) · **in-your-own-words** (what I really mean)
 - **teach** (must call `how` and `why`) · **reframe** (professional words) · **sharpen** (deeper, not bigger)
