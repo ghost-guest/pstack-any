@@ -789,6 +789,17 @@ cmd_route() {
         say "PASS $want  <- ${c%|*}"
       fi
     done
+    if [ "$check" -eq 1 ]; then
+      local skill_md ref missing=0
+      skill_md="$PKG_DIR/skills/pstack-any/SKILL.md"
+      for ref in $(grep -o 'references/[A-Za-z0-9._-]*\.md' "$skill_md" | sort -u); do
+        [ -f "$PKG_DIR/skills/pstack-any/$ref" ] || {
+          say "FAIL $ref (引用文件不存在 / missing reference)"
+          missing=$((missing + 1))
+        }
+      done
+      bad=$((bad + missing))
+    fi
     [ "$bad" -eq 0 ] && say "route: 6/6" || say "route: $bad failure(s)"
     return "$bad"
   fi

@@ -123,7 +123,7 @@ cd ~/path/to/repo
 | `pstack rules install claude` | 写 Claude Code 的角色模型规则 |
 | `pstack principles [name]` | 查原则 |
 | `pstack playbook [name]` | 查 playbook |
-| `pstack route "<一句话>"` | 看入口路由到哪个理解技能；`--test` 跑 6 条判定，`--check-paths` 同时检查目标文件存在 |
+| `pstack route "<一句话>"` | 看入口路由到哪个理解技能；`--test` 跑 6 条判定，`--check-paths` 同时检查目标技能与入口引用的 `references/*.md` 都存在 |
 | `pstack route --playbook "<一句话>"` | 看命中哪条 playbook；`--playbook --test` 跑 8 条判定 |
 | `pstack harness` | 六家适配表 |
 | `pstack lint` | 检查 skill 里有没有残留 Cursor 专有名词 |

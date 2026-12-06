@@ -126,7 +126,7 @@ cd ~/pstack-any
 
 - `status`：8 个 skill × 六家全部 `ok`。
 - `doctor`：`doctor: ok`，退出码 0。
-- `route --test --check-paths`：`route: 6/6`，退出码 0。
+- `route --test --check-paths`：`route: 6/6`，且入口引用的 `references/*.md` 全部存在，退出码 0。
 - `route --playbook --test`：`playbook-route: 8/8`，退出码 0。
 - `lint`：`lint: ok`。
 

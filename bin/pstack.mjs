@@ -885,6 +885,16 @@ function cmdRoute(args) {
         say(`PASS ${want}  <- ${sentence}`);
       }
     }
+    if (check) {
+      const entry = packageSkillFile('pstack-any');
+      const refs = [...new Set(readText(entry).match(/references\/[A-Za-z0-9._-]+\.md/g) || [])];
+      for (const ref of refs) {
+        if (!fs.existsSync(path.join(packageSkillDir('pstack-any'), ref))) {
+          say(`FAIL ${ref} (引用文件不存在 / missing reference)`);
+          bad += 1;
+        }
+      }
+    }
     say(bad === 0 ? 'route: 6/6' : `route: ${bad} failure(s)`);
     return bad;
   }

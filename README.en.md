@@ -123,7 +123,7 @@ Full tool maps, read-only subagent fallbacks, and model-selection details are in
 | `pstack rules install claude` | Write Claude Code role-model rules |
 | `pstack principles [name]` | Look up a principle |
 | `pstack playbook [name]` | Look up a playbook |
-| `pstack route "<sentence>"` | Show the understanding-skill route; `--test` runs 6 checks, `--check-paths` also requires the target file |
+| `pstack route "<sentence>"` | Show the understanding-skill route; `--test` runs 6 checks, `--check-paths` also requires the target skill and every `references/*.md` cited by the entry |
 | `pstack route --playbook "<sentence>"` | Show the playbook route; `--playbook --test` runs 8 checks |
 | `pstack harness` | Six-harness adapter table |
 | `pstack lint` | Fail on leftover Cursor-specific names |
