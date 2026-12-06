@@ -7,9 +7,11 @@ License:  MIT, Copyright (c) 2026 Lauren Tan (see LICENSE)
 
 The playbooks, principles, verification workflow, and prompting method are
 adapted from pstack. The wording here is condensed for cross-harness use.
+
 The six understanding skills (why, how, in-your-own-words, teach, reframe,
-sharpen) are not copied into this package; they remain upstream copies in the
-skill hub and are routed to by absolute path.
+sharpen) are original upstream pstack skill files: MIT, Lauren Tan, pstack
+0.15.51, commit ab87fbc. They are copied verbatim and distributed with this
+package without modification. Their text is not rewritten here.
 
 Cross-harness design was informed by public ports of pstack, including
 t3-pstack, pstack-claude, and open-pstack. No code or text from those ports is

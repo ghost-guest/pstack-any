@@ -64,24 +64,30 @@ if it is ambiguous, ask before acting. Never carry a playbook over silently.
 - `references/x-evidence.md`: field evidence from X and public sources with
   source ids and strength labels. Read it before claiming a workflow is proven.
   Skip silently if the file is absent.
-- `~/Desktop/skillHUB/.plugins/pstack-any/adapters/<harness>.md`: tool names,
-  install path, fallbacks. Read only when a tool is rejected or missing.
+- `<pstack home>/adapters/<harness>.md`: tool names, install path, fallbacks.
+  Read only when a tool is rejected or missing. `<pstack home>` is the package
+  root (`bin/..`), or `PSTACK_HOME` when set.
 
 Never read the original pstack tree at runtime.
 
 ## Understanding and alignment
 
-Six hub skills stay separate; never copy or paraphrase them. Read the named
-`SKILL.md` in full before using it.
+Six understanding skills ship in this package as verbatim upstream copies.
+Never edit or paraphrase them. Read the named `SKILL.md` in full before using
+it.
 
 |The user says|Skill|Read|
 |---|---|---|
-|Why is it like this, why was Y chosen|**why**|`~/Desktop/skillHUB/why/SKILL.md`|
-|How does X run, where does this belong|**how**|`~/Desktop/skillHUB/how/SKILL.md`|
-|This is what I am really trying to do|**in-your-own-words**|`~/Desktop/skillHUB/in-your-own-words/SKILL.md`|
-|Teach me this properly|**teach**|`~/Desktop/skillHUB/teach/SKILL.md`|
-|What are the professional words for this|**reframe**|`~/Desktop/skillHUB/reframe/SKILL.md`|
-|Make this task deeper, not bigger|**sharpen**|`~/Desktop/skillHUB/sharpen/SKILL.md`|
+|Why is it like this, why was Y chosen|**why**|`<pstack home>/skills/why/SKILL.md`|
+|How does X run, where does this belong|**how**|`<pstack home>/skills/how/SKILL.md`|
+|This is what I am really trying to do|**in-your-own-words**|`<pstack home>/skills/in-your-own-words/SKILL.md`|
+|Teach me this properly|**teach**|`<pstack home>/skills/teach/SKILL.md`|
+|What are the professional words for this|**reframe**|`<pstack home>/skills/reframe/SKILL.md`|
+|Make this task deeper, not bigger|**sharpen**|`<pstack home>/skills/sharpen/SKILL.md`|
+
+Read the package copy first. If it is absent, fall back to the installed hub
+copy at `<hub>/<name>/SKILL.md` (`PSTACK_HUB` when set). If both are absent,
+say "该技能未安装" explicitly; never skip the route silently.
 
 - `teach` must call `how` and `why`; never "explain it directly".
 - `why` quotes the author, labels inference, and names what the record cannot
@@ -90,7 +96,7 @@ Six hub skills stay separate; never copy or paraphrase them. Read the named
   say so.
 - These six are one-shot and single-session; never route them through a worker.
 
-Deterministic checks: `pstack route --test` (understanding skills) and
+Deterministic checks: `pstack route --test --check-paths` (understanding skills) and
 `pstack route --playbook --test` (playbooks).
 
 ## Hard rules

@@ -1,102 +1,123 @@
-# Install
+# pstack-any 安装与卸载
 
-## Requirements
+本包自足：`install` / `sync` / `status` / `doctor` 都不要求预先存在 hub。安装时只把 3 个核心 skill 直接链接到宿主技能目录；6 个理解技能留在包内，由入口按路径读取。
 
-- bash 3.2 or newer (macOS default is fine)
-- `python3`, `jq`, `curl`
-- this hub at `~/Desktop/skillHUB`, or `PSTACK_HUB=<dir>`
+## 装了什么
 
-## One command
-
-```bash
-cd ~/Desktop/skillHUB
-./.plugins/pstack-any/bin/pstack install
-```
-
-What it does:
-
-1. copies the three skills from `.plugins/pstack-any/skills/` to the hub root;
-2. links each one into `claude`, `codex`, `pi`, `agents`, `codebuddy`, `opencode`;
-3. symlinks `~/.local/bin/pstack` to this CLI;
-4. refreshes `manifest.json` when `skillhub` is present.
-
-Preview without writing:
-
-```bash
-./.plugins/pstack-any/bin/pstack install --dry-run
-```
-
-Install for some harnesses only:
-
-```bash
-./.plugins/pstack-any/bin/pstack install --agents claude,codex
-```
-
-## What is installed
-
-| Skill | Purpose |
+| 项 | 路径 |
 | --- | --- |
-| `pstack-any` | entry: routing, hard rules, 22 playbooks, principles index |
-| `pstack-verify` | generate and run a project-local `verify-<app>` skill |
-| `pstack-pulse` | read X / GitHub signal and write an adoption brief |
+| 入口 | `skills/pstack-any/SKILL.md` |
+| 验证生成器 | `skills/pstack-verify/SKILL.md` |
+| 信号读取器 | `skills/pstack-pulse/SKILL.md` |
+| 六个理解技能 | `skills/why`、`how`、`in-your-own-words`、`teach`、`reframe`、`sharpen` |
+| bash CLI | `bin/pstack`（macOS / Linux，100755） |
+| Node CLI | `bin/pstack.mjs`（Node ≥ 18，跨平台） |
+| Windows 薄壳 | `bin/pstack.cmd`、`bin/pstack.ps1` |
 
-The six understanding skills (`why`, `how`, `in-your-own-words`, `teach`, `reframe`, `sharpen`) are **not in this package**. They already live in the hub root and are linked to every harness. `pstack-any` routes to the hub originals by absolute path. Do not copy them.
+## 装在哪
 
-## Verify the install
+| Harness | 技能目录 |
+| --- | --- |
+| claude | `~/.claude/skills` |
+| codex | `~/.codex/skills` |
+| pi | `~/.pi/agent/skills` |
+| agents / eta | `~/.agents/skills` |
+| codebuddy | `~/.codebuddy/skills` |
+| opencode | `~/.config/opencode/skill` |
 
-```bash
-pstack status          # hub copy and per-harness link state
-pstack doctor          # broken links, drift, PATH, X token
-pstack route --test    # six trigger sentences -> six skills
-./skillhub doctor      # hub-wide broken links and stray real dirs
-```
+Windows 上把 `~` 换成 `%USERPROFILE%`，例如 `%USERPROFILE%\.claude\skills`。
 
-Open a new agent session after installing. Skills are loaded at session start.
+## 安装
 
-## Per-harness notes
-
-See `adapters/<harness>.md` for the tool, subagent, todo, model, and hook mapping. The short version:
-
-- Claude Code and eta have subagents; use them.
-- Codex has `spawn_agent`; pass an explicit "do not edit" brief for read-only work.
-- pi, CodeBuddy, and opencode have no confirmed subagent tool; run sequentially and keep the same evidence bar.
-- `how` is the only skill that needs a read-only subagent. Where none exists, explore in the main thread and say so.
-
-## Uninstall
+macOS / Linux：
 
 ```bash
-pstack uninstall                 # all harnesses
-pstack uninstall pi codebuddy    # or just these
+./bin/pstack install
 ```
 
-The hub copies are left in place. Delete them only after `./skillhub unlink` removes every link.
+Windows：
 
-## Updating
+```bat
+bin\pstack.cmd install
+```
 
-Edit the mother copy under `.plugins/pstack-any/skills/`, then:
+```powershell
+powershell -ExecutionPolicy Bypass -File bin\pstack.ps1 install
+```
+
+任意平台：
 
 ```bash
-pstack sync
+node bin/pstack.mjs install
 ```
 
-`sync` overwrites the hub copies, repairs every existing agent link, refreshes
-`manifest.json`, and then runs `diff -rq` on each skill. Success looks like:
-
-```text
-sync: ok (3 skills, source == hub)
-```
-
-Preview without writing:
+先看不写：
 
 ```bash
-pstack sync --dry-run
+./bin/pstack install --dry-run
+node bin/pstack.mjs install --dry-run
 ```
 
-`install` is idempotent: an existing hub copy is replaced in place, no backup
-directory is created. If you want a manual safety copy, make one before running
-`sync`; the tool no longer does it for you.
+安装会：
 
-## `hub/.replaced/`
+1. 验证包内 3 个核心 skill 都存在。
+2. 把宿主里已有的同名真实目录移到 `~/.pstack/replaced/`，再建立指向本包 `skills/<name>` 的目录链。
+3. 在 POSIX 上把 `pstack` 链接到 `~/.local/bin/pstack`；Windows 上提示把 `bin` 加入 PATH 或直接用 `pstack.cmd`。
 
-Historical copies moved aside by the hub tooling. It is not read by any agent.
-Keep at most one, or delete it once the current install is verified.
+Windows 目录链使用 junction，不需要管理员权限；只有 junction 失败时才回退为整目录复制，并输出 `copied instead of junction`。
+
+## Windows
+
+**Windows 未实测。** 没有 Windows 机器；替代验证是在 macOS 上用 Node 跑通全部命令并检查 `win32` 分支。junction、`%USERPROFILE%`、`.cmd` / `.ps1` 的真实行为仍需 Windows 验收。
+
+## 升级
+
+包内文件就是源文件，没有“母本 -> hub 副本”这一步。更新后执行：
+
+```bash
+./bin/pstack sync
+./bin/pstack doctor
+```
+
+`sync` 只修复已有的 pstack 链接，让它们重新指向当前包；不会动其他 skill。
+
+## 从某一家摘掉
+
+下例摘掉 pi；换成 `claude`、`codex`、`agents`、`codebuddy`、`opencode` 即可：
+
+```bash
+./bin/pstack uninstall pi
+```
+
+只删链接，包内文件不动。重新执行 `install pi` 可装回。
+
+## 整体卸载
+
+```bash
+./bin/pstack uninstall
+```
+
+六家链接摘掉后，包目录仍在。确认不再需要后，再手动删除包目录。
+
+## 验收
+
+```bash
+./bin/pstack status
+./bin/pstack doctor
+./bin/pstack route --test --check-paths
+node bin/pstack.mjs route --test --check-paths
+```
+
+期望：`doctor: ok`；两版 `route` 都是 `route: 6/6` 且退出码 0；`status` 中 3 个核心 skill 在已安装宿主上为 `ok`。
+
+如果同时使用 skillhub 管理本机其他 skill：
+
+```bash
+./skillhub doctor
+```
+
+期望 `broken=0`、`stray_real_dirs=0`。pstack 的 3 个链接直接指向本包，不再经过 hub 根副本。
+
+## 生效
+
+六家都在启动时扫描 skill 目录，装完或升级后必须开新会话。
