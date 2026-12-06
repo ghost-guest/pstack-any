@@ -139,6 +139,7 @@ On the author's machine the link is `~/.config/opencode/skill/pstack-any` (singu
 - `x-field-report.md` — the field report and its evidence-strength labels.
 - `repro-726.md` — a same-machine reproduction of the "principles are cited but never read" report.
 - `to-adopt.md` — decisions on what to adopt, adapt, or drop.
+- `harness-load-20261206.md` — load and route results for the four hosts with runnable CLIs.
 
 Raw session transcripts are intentionally excluded. They contain session ids, local absolute paths, and real spend, and are not part of this repository.
 
