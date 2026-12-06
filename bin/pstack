@@ -18,7 +18,14 @@ PKG_DIR="$(cd -P "${PSTACK_HOME:-$SELF_DIR/..}" && pwd)" || {
   exit 1
 }
 PSTACK_HOME="$PKG_DIR"
-SKILLS=(pstack-any pstack-verify why how in-your-own-words teach reframe sharpen)
+if [ -n "${PSTACK_HUB:-}" ]; then
+  HUB="$(cd "$PSTACK_HUB" && pwd)"
+elif [ -f "$PKG_DIR/../../skillhub" ]; then
+  HUB="$(cd "$PKG_DIR/../.." && pwd)"
+else
+  HUB="$HOME/.pstack/hub"
+fi
+SKILLS=(pstack-any pstack-verify pstack-pulse)
 AGENTS=(claude codex pi agents codebuddy opencode)
 
 die() { echo "pstack: $*" >&2; exit 1; }
@@ -46,7 +53,7 @@ usage() {
   cat <<'EOF'
 usage: pstack <command> [args]
 
-  install [agent..]          link the eight package skills into each
+  install [agent..]          link the three core package skills into each
                              agent's skill directory and put `pstack` on PATH
                              options: --dry-run  --agents a,b
   sync                       repair existing links so they point at this package
@@ -60,6 +67,9 @@ usage: pstack <command> [args]
                              options: --name <app>  --force  --dry-run
   verify run [repo]          run the generated verify.sh
 
+  pulse <query>              fetch usage signal from X and GitHub, write a digest
+                             options: --source x|github|all  --limit N
+                                      --from <file.json>  --out <dir>
   rules install [claude|cursor|all] [--budget large|medium|small] [--dry-run]
   panel                      resolve the review panel from models.json and
                              print the distinct model ids and families
@@ -294,6 +304,7 @@ cmd_doctor() {
     done
   done
   command -v pstack >/dev/null 2>&1 && say "path: pstack=$(command -v pstack)" || say "path: pstack not on PATH"
+  if [ -n "${X_BEARER_TOKEN:-}" ]; then say "x: token set"; else say "x: no X_BEARER_TOKEN (pulse will skip X)"; fi
   [ "$bad" -eq 0 ] && say "doctor: ok" || say "doctor: $bad problem(s)"
   return "$bad"
 }
@@ -649,6 +660,8 @@ skill_file() {
   local name="$1" f
   f="$PKG_DIR/skills/$name/SKILL.md"
   if [ -f "$f" ]; then printf '%s\n' "$f"; return 0; fi
+  f="$HUB/$name/SKILL.md"
+  if [ -f "$f" ]; then printf '%s\n' "$f"; return 0; fi
   return 1
 }
 
@@ -854,7 +867,7 @@ cmd_lint() {
       bad=1
     fi
     case "$name" in
-      pstack-any|pstack-verify) ;;
+      pstack-any|pstack-verify|pstack-pulse) ;;
       *) continue ;;
     esac
     for term in "${deny[@]}"; do
