@@ -13,13 +13,12 @@ Executor 唯一依据。结论来自本机实现或官方文档，来源见每�
 | `.plugins/pstack-any/skills/pstack-any/references/playbooks.md` | 22 个 playbook | 按需读 |
 | `.plugins/pstack-any/skills/pstack-any/references/principles.md` | 24 条原则 | 按需读 |
 | `.plugins/pstack-any/skills/pstack-verify/SKILL.md` | 验证脚本生成器 | 加载 |
-| `.plugins/pstack-any/skills/pstack-pulse/SKILL.md` | 信号读取器，X / GitHub 真实使用信号 | 加载 |
 | `.plugins/pstack-any/skills/{why,how,in-your-own-words,teach,reframe,sharpen}/SKILL.md` | 6 个理解技能，逐字取自上游 | 加载 |
 | `.plugins/pstack-any/adapters/{claude,codex,pi,eta,codebuddy,opencode}.md` | 六家适配页 | 按需读 |
 
 硬边界：
 
-- 不复制 pstack 的 60 个 skill。只发布 1 个入口、1 个验证技能、1 个信号读取器、6 个理解技能，加 2 个 reference 文件。
+- 不复制 pstack 的 60 个 skill。只发布 1 个入口、1 个验证技能、6 个理解技能，加 2 个 reference 文件。
 - 不改 `.plugins/pstack/`。不改任何已装 hub 技能的文件。
 - 包目录就是安装源。安装只在宿主技能目录建链接，不创建 hub 副本（第 4 节）。
 - `references/` 里不放脚本、不放二进制、不放大段原文。只放可执行的判断与步骤。
@@ -158,8 +157,8 @@ cd ~/pstack-any
 
 `install` 的语义（`cmd_install`）：
 
-1. 校验 3 个核心 skill（`pstack-any` / `pstack-verify` / `pstack-pulse`）的 `SKILL.md` 都存在；包内另有 6 个理解技能，由入口按需读取。
-2. 对每个目标 agent 只链接这 3 个核心 skill，指向 `$PSTACK_HOME/skills/<name>`；`PSTACK_HOME` 默认是本包目录。
+1. 校验 8 个 `skills/<name>/SKILL.md` 都存在。
+2. 对每个目标 agent 链接这 8 个 skill，指向 `$PSTACK_HOME/skills/<name>`；`PSTACK_HOME` 默认是本包目录。
 3. 已存在的链接直接 `ln -sfn` 替换；真实目录先移到 `~/.pstack/replaced/<timestamp>/`。
 4. 把 `bin/pstack` 链到 `~/.local/bin`；该位置已有非链接文件时不覆盖。
 
@@ -198,7 +197,7 @@ cd ~/pstack-any
 node bin/pstack.mjs route --test --check-paths
 ```
 
-期望：9 个 skill 中 3 个核心 skill × 六家 `ok`；`doctor: ok`；`route: 6/6`；`playbook-route: 8/8`；`lint: ok`；bash 与 Node 两版路由输出一致。
+期望：8 个 skill × 六家 `ok`；`doctor: ok`；`route: 6/6`；`playbook-route: 8/8`；`lint: ok`；bash 与 Node 两版路由输出一致。
 
 装完必须开新会话。六家都在启动时扫描技能目录，当前会话不会热加载。
 

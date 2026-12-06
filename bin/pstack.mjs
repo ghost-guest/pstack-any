@@ -33,7 +33,7 @@ function defaultHub() {
 
 const HUB = defaultHub();
 const HOME = os.homedir();
-const SKILLS = ['pstack-any', 'pstack-verify', 'pstack-pulse'];
+const SKILLS = ['pstack-any', 'pstack-verify', 'why', 'how', 'in-your-own-words', 'teach', 'reframe', 'sharpen'];
 const AGENTS = ['claude', 'codex', 'pi', 'agents', 'codebuddy', 'opencode'];
 
 const die = (msg) => {
@@ -61,7 +61,7 @@ function isAgent(value) {
 function usage() {
   say(`usage: pstack <command> [args]
 
-  install [agent..]          link the three core package skills into each
+  install [agent..]          link the eight package skills into each
                              agent's skill directory and put \`pstack\` on PATH
                              options: --dry-run  --agents a,b
   sync                       repair existing links so they point at this package
@@ -75,9 +75,6 @@ function usage() {
                              options: --name <app>  --force  --dry-run
   verify run [repo]          run the generated verify.sh
 
-  pulse <query>              fetch usage signal from X and GitHub, write a digest
-                             options: --source x|github|all  --limit N
-                                      --from <file.json>  --out <dir>
   rules install [claude|cursor|all] [--budget large|medium|small] [--dry-run]
   panel                      resolve the review panel from models.json and
                              print the distinct model ids and families
@@ -358,7 +355,6 @@ function cmdDoctor() {
   }
   const found = whichPstack();
   say(found ? `path: pstack=${found}` : 'path: pstack not on PATH');
-  say(process.env.X_BEARER_TOKEN ? 'x: token set' : 'x: no X_BEARER_TOKEN (pulse will skip X)');
   say(bad === 0 ? 'doctor: ok' : `doctor: ${bad} problem(s)`);
   return bad;
 }
@@ -662,187 +658,6 @@ function cmdVerifyRun(args) {
     ? spawnSync('bash', [dirs[0]], { stdio: 'inherit' })
     : spawnSync(dirs[0], [], { stdio: 'inherit' });
   return run.status ?? 1;
-}
-
-async function fetchJson(url, headers) {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 20000);
-  try {
-    const response = await fetch(url, { headers, signal: controller.signal });
-    const text = await response.text();
-    let data = null;
-    try { data = JSON.parse(text); } catch { data = null; }
-    return { ok: response.ok, text, data };
-  } catch (error) {
-    return { ok: false, text: '', data: null, error };
-  } finally {
-    clearTimeout(timer);
-  }
-}
-
-function tableText(value) {
-  return String(value ?? '')
-    .replace(/[\n\r]+/g, ' ')
-    .replace(/\|/g, '\\|')
-    .slice(0, 200);
-}
-
-async function cmdPulse(args) {
-  let query = '';
-  let source = 'all';
-  let limit = 50;
-  let from = '';
-  let outdir = '';
-  while (args.length) {
-    const value = args.shift();
-    if (value === '--source') source = args.shift() || 'all';
-    else if (value.startsWith('--source=')) source = value.slice(9);
-    else if (value === '--limit') limit = Number(args.shift() || 50);
-    else if (value.startsWith('--limit=')) limit = Number(value.slice(8));
-    else if (value === '--from') from = args.shift() || '';
-    else if (value.startsWith('--from=')) from = value.slice(7);
-    else if (value === '--out') outdir = args.shift() || '';
-    else if (value.startsWith('--out=')) outdir = value.slice(6);
-    else if (value.startsWith('-')) die(`unknown option: ${value}`);
-    else query = value;
-  }
-  if (!query) die('usage: pstack pulse <query> [--source x|github|all] [--limit N] [--from file.json]');
-  if (!['x', 'github', 'all'].includes(source)) die('--source must be x, github, or all');
-  if (!Number.isFinite(limit)) die('--limit must be a number');
-  limit = Math.max(10, Math.min(100, Math.trunc(limit)));
-  const slug = String(query).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+/, '').replace(/-+$/, '');
-  if (!outdir) outdir = path.join(HOME, '.pstack', 'pulse', `${stamp()}-${slug}`);
-  fs.mkdirSync(outdir, { recursive: true });
-
-  let xStatus = 'skipped';
-  let ghStatus = 'skipped';
-  let xCount = 0;
-  let ghCount = 0;
-  let xData = null;
-  let ghData = null;
-  let manualData = null;
-  const encoded = encodeURIComponent(query);
-
-  if (from) {
-    if (!fs.existsSync(from)) die(`no such file: ${from}`);
-    fs.copyFileSync(from, path.join(outdir, 'manual.json'));
-    manualData = readJson(from);
-    xStatus = 'manual';
-    xCount = Array.isArray(manualData) ? manualData.length : ((manualData && manualData.data) || []).length;
-  } else {
-    if (source === 'x' || source === 'all') {
-      if (!process.env.X_BEARER_TOKEN) {
-        xStatus = 'skipped (no X_BEARER_TOKEN)';
-      } else {
-        const url = `https://api.x.com/2/tweets/search/recent?query=${encoded}&max_results=${limit}&tweet.fields=created_at,public_metrics,lang&expansions=author_id&user.fields=username,verified`;
-        const result = await fetchJson(url, { Authorization: `Bearer ${process.env.X_BEARER_TOKEN}` });
-        if (result.data) {
-          writeText(path.join(outdir, 'x.json'), JSON.stringify(result.data, null, 2));
-          xData = result.data;
-          if (Array.isArray(xData.data)) {
-            xCount = xData.data.length;
-            xStatus = 'ok';
-          } else {
-            const detail = xData.detail || xData.title || (xData.errors && xData.errors[0] && xData.errors[0].message) || 'api error';
-            xStatus = `error (${String(detail).split(/\r?\n/)[0]})`;
-          }
-        } else {
-          xStatus = 'error (fetch)';
-        }
-      }
-    }
-    if (source === 'github' || source === 'all') {
-      const headers = { Accept: 'application/vnd.github+json' };
-      if (process.env.GITHUB_TOKEN) headers.Authorization = `Bearer ${process.env.GITHUB_TOKEN}`;
-      const url = `https://api.github.com/search/issues?q=${encoded}&per_page=${limit}&sort=reactions`;
-      const result = await fetchJson(url, headers);
-      if (result.data) {
-        writeText(path.join(outdir, 'github.json'), JSON.stringify(result.data, null, 2));
-        ghData = result.data;
-        if (Array.isArray(ghData.items)) {
-          ghCount = ghData.items.length;
-          ghStatus = 'ok';
-        } else {
-          ghStatus = `error (${String(ghData.message || 'api error').split(/\r?\n/)[0]})`;
-        }
-      } else {
-        ghStatus = 'error (fetch)';
-      }
-    }
-  }
-
-  const lines = [];
-  lines.push(`# pulse: ${query}`, '');
-  const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
-  lines.push(`- generated: ${dateOnly()} ${timeOnly()} ${tz}`);
-  if (xStatus === 'ok' || xStatus === 'manual') lines.push(`- x: ${xStatus} (${xCount} items)`);
-  else lines.push(`- x: ${xStatus}`);
-  if (ghStatus === 'ok') lines.push(`- github: ok (${ghCount} items)`);
-  else lines.push(`- github: ${ghStatus}`);
-  lines.push('');
-
-  if (xData) {
-    const users = (xData.includes && xData.includes.users) || [];
-    const rows = (xData.data || [])
-      .map((tweet) => {
-        const author = users.find((user) => user.id === tweet.author_id) || {};
-        return {
-          likes: (tweet.public_metrics && tweet.public_metrics.like_count) || 0,
-          user: author.username || 'unknown',
-          date: (tweet.created_at || '').slice(0, 10),
-          text: tableText(tweet.text),
-          url: `https://x.com/${author.username || 'i'}/status/${tweet.id}`,
-        };
-      })
-      .sort((a, b) => b.likes - a.likes)
-      .slice(0, limit);
-    lines.push('## X, by likes', '', '| likes | author | date | text | link |', '| --- | --- | --- | --- | --- |');
-    for (const row of rows) lines.push(`| ${row.likes} | @${row.user} | ${row.date} | ${row.text} | ${row.url} |`);
-    lines.push('');
-  }
-  if (ghData) {
-    const rows = (ghData.items || [])
-      .map((item) => ({
-        state: item.state,
-        title: tableText(item.title),
-        comments: item.comments,
-        reactions: (item.reactions && item.reactions.total_count) || 0,
-        created: (item.created_at || '').slice(0, 10),
-        url: item.html_url,
-      }))
-      .sort((a, b) => b.reactions - a.reactions)
-      .slice(0, limit);
-    lines.push('## GitHub issues, by reactions', '', '| state | title | comments | reactions | created | link |', '| --- | --- | --- | --- | --- | --- |');
-    for (const row of rows) lines.push(`| ${row.state} | ${row.title} | ${row.comments} | ${row.reactions} | ${row.created} | ${row.url} |`);
-    lines.push('');
-  }
-  if (manualData) {
-    const rows = Array.isArray(manualData) ? manualData : (manualData.data || []);
-    lines.push('## Manual input', '', '| source | author | date | text | link |', '| --- | --- | --- | --- | --- |');
-    for (const row of rows) {
-      lines.push(`| ${row.source || 'manual'} | ${row.author || row.user || '?'} | ${row.date || row.created_at || ''} | ${tableText(row.text)} | ${row.url || ''} |`);
-    }
-    lines.push('');
-  }
-  lines.push(
-    '## Buckets',
-    '',
-    '| bucket | test |',
-    '| --- | --- |',
-    '| recurring, independent | 3+ unrelated users report the same effect |',
-    '| single report | one user, one setup, no corroboration |',
-    '| vendor claim | author or seller, no runnable artifact |',
-    '| reproduced locally | you ran it and saw the effect |',
-    '',
-    'Only the first and last justify changing a default. Then write the adoption brief in the pstack-pulse skill.',
-  );
-  const digest = path.join(outdir, 'digest.md');
-  writeText(digest, lines.join('\n'));
-  say(`digest: ${digest}`);
-  if (xStatus === 'skipped (no X_BEARER_TOKEN)') say(`note: X not read (no X_BEARER_TOKEN). github: ${ghStatus}.`);
-  if (xStatus.includes('ok') || xStatus.includes('manual') || ghStatus.includes('ok')) return 0;
-  say('no source returned data');
-  return 3;
 }
 
 function cmdRules(args) {
@@ -1153,7 +968,7 @@ Examples
 function cmdLint() {
   let bad = 0;
   const deny = ['\\.cursor', '\\.mdc', 'subagent_type', 'AskQuestion', 'Bugbot', 'Automations', '/loop', 'Task tool', 'poteto-agent'];
-  const core = ['pstack-any', 'pstack-verify', 'pstack-pulse'];
+  const core = ['pstack-any', 'pstack-verify'];
   for (const name of listPackageSkills()) {
     const file = packageSkillFile(name);
     const text = readText(file);
@@ -1194,7 +1009,6 @@ async function main() {
       die('usage: pstack verify init|run');
       break;
     }
-    case 'pulse': return cmdPulse(args);
     case 'rules': return cmdRules(args);
     case 'panel': return cmdPanel(args);
     case 'principles': return cmdPrinciples(args);
