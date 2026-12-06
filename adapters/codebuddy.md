@@ -6,7 +6,7 @@
 
 ## 装在哪
 
-`~/.codebuddy/skills/pstack-any`，指向 hub 根的符号链接。
+`~/.codebuddy/skills/pstack-any`，指向本包 `skills/pstack-any/` 的符号链接。
 
 ## 怎么触发
 

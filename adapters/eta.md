@@ -42,7 +42,7 @@
 ```bash
 ls -l ~/.agents/skills/pstack-any
 test -f ~/.agents/skills/pstack-any/references/playbooks.md && echo ok
-./skillhub list | grep '^pstack-any'
+./bin/pstack status | grep '^agents'
 ```
 
 新会话里点名 `pstack-any`，确认加载到路由表。

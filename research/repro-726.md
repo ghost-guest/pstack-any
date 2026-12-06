@@ -10,7 +10,8 @@
 
 ```bash
 # Arm A：把入口当文件读（docs/harness/claude-code.md 规定的 Claude Code 走法）
-claude -p "Read $HOME/Desktop/skillHUB/poteto-mode/SKILL.md in full and follow it exactly …"
+claude -p "Read $UPSTREAM_HUB/poteto-mode/SKILL.md in full and follow it exactly …"
+# $UPSTREAM_HUB = 本机安装的上游 pstack hub；发布时已归一化
 # Arm B：原生斜杠投递（#726 审计的那种）
 claude -p "/poteto-mode m.js 的 page() 有 off-by-one，第 1 页显示的是第 0 页的行。修掉并给真实运行证据。"
 

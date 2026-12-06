@@ -2,12 +2,12 @@
 
 ## 装在哪
 
-`~/.claude/skills/pstack-any`，指向 hub 根 `pstack-any/` 的符号链接。skill 在会话启动时扫描，装完必须开新会话。
+`~/.claude/skills/pstack-any`，指向本包 `skills/pstack-any/` 的符号链接。skill 在会话启动时扫描，装完必须开新会话。
 
 ## 怎么触发
 
 - 显式：`/pstack-any <目标>`。
-- 插件安装会给命令加前缀；hub 软链接不加，命令就是 `/pstack-any`。
+- 插件安装会给命令加前缀；软链接方式不加，命令就是 `/pstack-any`。
 - 共享 `SKILL.md` 没写 `disable-model-invocation`，所以模型理论上可自动选中。description 已写 "Use only when the user names pstack-any"，把它当软约束。
 
 ## 工具映射
@@ -32,7 +32,7 @@
 
 ## 注意事项
 
-- 想强制「只能点名触发」，只在**本地副本**加 `disable-model-invocation: true`；不要改 hub 共享副本，六家共用同一文件。
+- 想强制「只能点名触发」，只在**本地副本**加 `disable-model-invocation: true`；不要改包内共享副本，六家共用同一文件。
 - `opencode` 会兼容扫描 `~/.claude/skills`，只装一份也可能在 opencode 出现，属于预期。
 - 子代理默认后台运行，结束时通知；不要传 `run_in_background`。
 

@@ -1,12 +1,11 @@
 {
   "name": "pstack-any",
   "version": "1.0.0",
-  "description": "Distilled, harness-neutral pstack: one entry skill, 22 playbooks, 24 principles, a verification generator, a signal reader, and six verbatim understanding skills.",
+  "description": "Distilled, harness-neutral pstack: one entry skill, 22 playbooks, 24 principles, a verification generator, and six verbatim understanding skills.",
   "entry": "pstack-any",
   "skills": [
     "pstack-any",
     "pstack-verify",
-    "pstack-pulse",
     "why",
     "how",
     "in-your-own-words",

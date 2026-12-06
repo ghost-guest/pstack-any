@@ -61,12 +61,11 @@ if it is ambiguous, ask before acting. Never carry a playbook over silently.
 - `references/playbooks.md`: 22 workflows, read one section after routing.
 - `references/principles.md`: 24 rules; read one when named, or one group after
   a repeated failure or a design tradeoff.
-- `references/x-evidence.md`: field evidence from X and public sources with
-  source ids and strength labels. Read it before claiming a workflow is proven.
-  Skip silently if the file is absent.
-- `<pstack home>/adapters/<harness>.md`: tool names, install path, fallbacks.
-  Read only when a tool is rejected or missing. `<pstack home>` is the package
-  root (`bin/..`), or `PSTACK_HOME` when set.
+- `../../research/x-field-report.md`: field evidence from X and public sources
+  with source ids and strength labels. Read it before claiming a workflow is
+  proven.
+- `../../adapters/<harness>.md`: tool names, install path, fallbacks. Read only
+  when a tool is rejected or missing.
 
 Never read the original pstack tree at runtime.
 
@@ -74,20 +73,19 @@ Never read the original pstack tree at runtime.
 
 Six understanding skills ship in this package as verbatim upstream copies.
 Never edit or paraphrase them. Read the named `SKILL.md` in full before using
-it.
+it; resolve the paths relative to this skill directory.
 
 |The user says|Skill|Read|
 |---|---|---|
-|Why is it like this, why was Y chosen|**why**|`<pstack home>/skills/why/SKILL.md`|
-|How does X run, where does this belong|**how**|`<pstack home>/skills/how/SKILL.md`|
-|This is what I am really trying to do|**in-your-own-words**|`<pstack home>/skills/in-your-own-words/SKILL.md`|
-|Teach me this properly|**teach**|`<pstack home>/skills/teach/SKILL.md`|
-|What are the professional words for this|**reframe**|`<pstack home>/skills/reframe/SKILL.md`|
-|Make this task deeper, not bigger|**sharpen**|`<pstack home>/skills/sharpen/SKILL.md`|
+|Why is it like this, why was Y chosen|**why**|`../why/SKILL.md`|
+|How does X run, where does this belong|**how**|`../how/SKILL.md`|
+|This is what I am really trying to do|**in-your-own-words**|`../in-your-own-words/SKILL.md`|
+|Teach me this properly|**teach**|`../teach/SKILL.md`|
+|What are the professional words for this|**reframe**|`../reframe/SKILL.md`|
+|Make this task deeper, not bigger|**sharpen**|`../sharpen/SKILL.md`|
 
-Read the package copy first. If it is absent, fall back to the installed hub
-copy at `<hub>/<name>/SKILL.md` (`PSTACK_HUB` when set). If both are absent,
-say "该技能未安装" explicitly; never skip the route silently.
+If a target file is absent, say "该技能未安装" explicitly; never skip the route
+silently.
 
 - `teach` must call `how` and `why`; never "explain it directly".
 - `why` quotes the author, labels inference, and names what the record cannot

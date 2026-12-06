@@ -1,7 +1,7 @@
 # pstack 现场报告：人们实际怎么用、用出什么、在哪里放弃
 
 - 调研对象：pstack / poteto-mode / poteto 的 skills（Lauren Tan 开源，MIT，Cursor 插件）
-- 本机核对基准：`$HOME/Desktop/skillHUB/.plugins/pstack`，`plugin.json` version **0.15.51**；实测 `find skills -name SKILL.md | wc -l` = **60**、`playbooks/` = **22**、`principle-*` = **24**、`disable-model-invocation: true` 命中 **59/60**
+- 本机核对基准：`<upstream-snapshot>/.plugins/pstack`（发布时已归一化），`plugin.json` version **0.15.51**；实测 `find skills -name SKILL.md | wc -l` = **60**、`playbooks/` = **22**、`principle-*` = **24**、`disable-model-invocation: true` 命中 **59/60**
 - 检索范围：X（含镜像 nitter / threadnavigator / unroll）、Reddit、Hacker News、博客、YouTube、GitHub Issues
 - 证据编号 S01–S29 对应同目录 `sources.tsv`；每条结论后括号内是编号
 - 版本警告：绝大多数第三方实测跑在 0.15.25–0.15.46 上，本机是 0.15.51。下面标了版本的地方别跨版本套用
