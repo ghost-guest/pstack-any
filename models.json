@@ -24,9 +24,18 @@
     "codex": {
       "selectable": true,
       "how": "spawn_agent model + reasoning_effort",
-      "models": ["auto/deepseek-v4.1-flash"],
+      "models": [
+        "auto/deepseek-v4.1-flash",
+        "auto/deepseek-v4.1-flash-1017",
+        "opencode-go/deepseek-v4.1-flash",
+        "hub-linuxdo/deepseek-v4.1-flash",
+        "rn-magipe/auto/deepseek-v4.1-flash",
+        "rn-magipe/auto/glm-5.3-flash",
+        "rn-magipe/yunyuntun/deepseek-v4.1-flash",
+        "rn-magipe/yunyuntun/deepseek-v4.1-flash-1017"
+      ],
       "session_model": "auto/deepseek-v4.1-flash",
-      "source": "~/.codex/config.toml",
+      "source": "~/.codex/config.toml + this session's spawn_agent schema",
       "verified": true
     },
     "pi": {
@@ -73,11 +82,12 @@
       "verified": false
     },
     "opencode": {
-      "selectable": false,
-      "how": "agent config, not per call",
-      "models": ["magpie/auto/deepseek-v4.1-flash"],
-      "session_model": "magpie/auto/deepseek-v4.1-flash",
-      "source": "~/.config/opencode/opencode.json",
+      "selectable": true,
+      "how": "opencode run -m <provider/model>",
+      "models": ["opencode/deepseek-v4.1-flash-free"],
+      "session_model": null,
+      "note": "config lists magpie/auto/deepseek-v4.1-flash but `opencode models` does not; pass a listed id with -m",
+      "source": "`opencode models` + run test",
       "verified": true
     }
   },

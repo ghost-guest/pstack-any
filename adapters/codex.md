@@ -69,5 +69,5 @@ codex doctor | grep -i 'startup warning skills'
 | --- | --- |
 | 当前会话模型 | `auto/deepseek-v4.1-flash`，`model_reasoning_effort = "max"`（`~/.codex/config.toml`） |
 | 能否按调用选模型 | 能。`spawn_agent` 接受 `model` + `reasoning_effort` |
-| 本机可用的其他 id | 未从 `magpie-models.json` 解析出列表（结构未匹配），不写估计值 |
+| 本机可用的 id | 本会话 `spawn_agent` schema 列出：`auto/deepseek-v4.1-flash`、`auto/deepseek-v4.1-flash-1017`、`opencode-go/deepseek-v4.1-flash`、`hub-linuxdo/deepseek-v4.1-flash`、`rn-magipe/auto/deepseek-v4.1-flash`、`rn-magipe/auto/glm-5.3-flash`、`rn-magipe/yunyuntun/deepseek-v4.1-flash`、`rn-magipe/yunyuntun/deepseek-v4.1-flash-1017`；两族（deepseek / glm） |
 | 选择方式 | 只在 brief 里指定；被 schema 拒绝的 slug 不重试，退回会话模型并说明 |

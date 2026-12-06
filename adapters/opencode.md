@@ -56,7 +56,8 @@ test -f ~/.config/opencode/skill/pstack-any/references/playbooks.md && echo ok
 
 | 项 | 实测值 |
 | --- | --- |
-| 当前模型 | `magpie/auto/deepseek-v4.1-flash`（`~/.config/opencode/opencode.json`） |
-| 可用 id | 配置里只解析出这一个 |
-| 能否按调用选模型 | 未确认；按 agent 配置，不在单次调用里选 |
-| 结论 | opencode 单独只有一族，不能充当多族评审宿主 |
+| 配置里的模型 | `magpie/auto/deepseek-v4.1-flash`（`~/.config/opencode/opencode.json`），但 `opencode models` 不列这个 id；直接跑会报 `ProviderModelNotFoundError` |
+| 能否按调用选模型 | 能。`opencode run -m <provider/model>` 实测可用 |
+| 实测可用的 id | `opencode/deepseek-v4.1-flash-free`（2026-12-06 跑通，skill 成功加载） |
+| 目录里有但未跑通 | `anthropic/claude-haiku-4-5` 在目录里，但 90 秒无输出后中止；不要当作可用席位 |
+| 结论 | opencode 目前只证了 deepseek 一族；要换族必须先换一个能应答的 provider，再跑一次留输出 |
