@@ -195,6 +195,15 @@ X 需要 `X_BEARER_TOKEN`；没有就跳过并明确写出来，不编造。GitH
 
 输出是 `~/.pstack/pulse/<时间>-<主题>/digest.md`，按点赞/反应排序，附证据分层表。`pstack-pulse` skill 负责把 digest 变成"采用 / 改造 / 放弃"的决策。
 
+## 依赖与前提
+
+- `bash` 3.2+、`python3`、`jq`、`curl`。
+- 本仓库是包的内容，不是完整 hub。CLI 默认把 `<包>/../..` 当 hub；只有放到 `<hub>/.plugins/pstack-any/`，或设置 `PSTACK_HUB`，`install` / `sync` / `status` / `doctor` 才成立。
+- 纯 clone 里可直接跑：`./bin/pstack --help`、`lint`、`route --test`、`route --playbook --test`、`principles`、`playbook`、`harness`、`panel`、`verify init`。预期结果是 `lint: ok`、`route: 6/6`、`playbook-route: 8/8`；`panel` 在本机应打印 `2/3` 并非零退出。
+- 纯 clone 里跑不了：`install`、`sync`、`status`、`doctor`（都依赖 hub 目录和六家链接）。`route` 能打印名字，但六个理解技能不在本仓库，指向的 hub 原件也不存在。
+- 六个理解技能（`why` / `how` / `in-your-own-words` / `teach` / `reframe` / `sharpen`）是外部依赖；入口默认按 `~/Desktop/skillHUB/<name>/SKILL.md` 路由，hub 在别处要改这六行。
+- `pulse` 需要网络；X 分支要 `X_BEARER_TOKEN`，没有就明确跳过，GitHub 分支可用但有限流。
+
 ## 没验证的部分
 
 - pi、CodeBuddy、opencode 是否真的支持子代理，没有实测数据。适配层按"没有"处理，属于保守假设。
