@@ -1,6 +1,6 @@
 # pstack-any 施工规格
 
-Executor 唯一依据。结论来自本机实现或官方文档，来源见每节末。本任务只写文件，不安装、不改 `.plugins/pstack/` 与 hub 根已有内容。
+Executor 唯一依据。结论来自本机实现或官方文档，来源见每节末。本任务只写本包文件，不安装、不改 `.plugins/pstack/` 上游母本与其它技能。
 
 ---
 
@@ -12,13 +12,16 @@ Executor 唯一依据。结论来自本机实现或官方文档，来源见每�
 | `.plugins/pstack-any/skills/pstack-any/SKILL.md` | 唯一入口 skill | 加载 |
 | `.plugins/pstack-any/skills/pstack-any/references/playbooks.md` | 22 个 playbook | 按需读 |
 | `.plugins/pstack-any/skills/pstack-any/references/principles.md` | 24 条原则 | 按需读 |
+| `.plugins/pstack-any/skills/pstack-verify/SKILL.md` | 验证脚本生成器 | 加载 |
+| `.plugins/pstack-any/skills/pstack-pulse/SKILL.md` | 信号读取器，X / GitHub 真实使用信号 | 加载 |
+| `.plugins/pstack-any/skills/{why,how,in-your-own-words,teach,reframe,sharpen}/SKILL.md` | 6 个理解技能，逐字取自上游 | 加载 |
 | `.plugins/pstack-any/adapters/{claude,codex,pi,eta,codebuddy,opencode}.md` | 六家适配页 | 按需读 |
 
 硬边界：
 
-- 不复制 pstack 的 60 个 skill。只用 1 个入口 skill 加 2 个 reference 文件。
-- 不改 `.plugins/pstack/`。不改 hub 根已有 316 个 skill 的任何文件。
-- 不执行 `skillhub add/import/link`，不建 hub 根新目录。安装动作留给用户在验收后执行（第 4 节）。
+- 不复制 pstack 的 60 个 skill。只发布 1 个入口、1 个验证技能、1 个信号读取器、6 个理解技能，加 2 个 reference 文件。
+- 不改 `.plugins/pstack/`。不改任何已装 hub 技能的文件。
+- 包目录就是安装源。安装只在宿主技能目录建链接，不创建 hub 副本（第 4 节）。
 - `references/` 里不放脚本、不放二进制、不放大段原文。只放可执行的判断与步骤。
 
 ---
@@ -60,7 +63,7 @@ description: <一句话，含 "Use only when the user names pstack-any or asks f
 
 理由：Codex 会把 `disable-model-invocation` 判为未知键并拒绝整份 skill；一个文件要同时链进六家，就只能用六家交集的字段。代价是 Claude / pi / opencode 无法强制「只能点名触发」，用 description 里的显式约束语降低误触发概率。
 
-如果用户只在 Claude / pi / opencode 使用，可自行在**本地副本**追加 `disable-model-invocation: true`。不要改 hub 里的共享副本，否则六家共用同一文件。
+如果用户只在 Claude / pi / opencode 使用，可自行在**本地副本**追加 `disable-model-invocation: true`。不要改包内共享副本，否则六家共用同一文件。
 
 字段证据：
 
@@ -119,7 +122,7 @@ description: <一句话，含 "Use only when the user names pstack-any or asks f
 | 已选定 playbook | `references/playbooks.md` 的对应一节 | 不读其它 21 节 |
 | 用户点名原则（如 "apply prove it works"） | `references/principles.md` 的对应一条 | 不读全表 |
 | 同一 gate 连续失败两次、或要做架构取舍 | `references/principles.md` 的相关分组 | 不引入新文档 |
-| 用户点名 `why` / `how` / `in-your-own-words` / `teach` / `reframe` / `sharpen` | hub 原件的 `SKILL.md` 绝对路径（见 `SKILL.md` 的“Understanding and alignment”表） | 不复制进本包，不转述 |
+| 用户点名 `why` / `how` / `in-your-own-words` / `teach` / `reframe` / `sharpen` | 本包 `skills/<name>/SKILL.md`（见 `SKILL.md` 的“Understanding and alignment”表，按 `../<name>/SKILL.md` 相对路径解析） | 不转述，不复制造第三份 |
 | 工具被拒、能力缺失、模型不支持 | `adapters/<harness>.md` 的对应一节 | 不改 playbook 步骤 |
 | 需要 X / 社区证据（后续接入） | `references/evidence/<topic>.md`（尚未创建） | 不把帖子当结论；至少两个独立来源 |
 
@@ -129,7 +132,7 @@ description: <一句话，含 "Use only when the user names pstack-any or asks f
 - 用户写 `/pstack-any`、`pstack mode`、或明确说「用 pstack-any」，由本 skill 接管。
 - 两者都被自动路由命中时，**已装 poteto-mode 优先**，因为它的 playbook 更完整；`pstack-any` 只在用户点名、或该 harness 没有装 poteto-mode 时生效。
 - 不把 `poteto-mode` 的文件内容抄进本包，也不在运行时读 `.plugins/pstack/`。两份文本会漂移，母本升级后本包无法跟随。
-- 不在回复里劝用户二选一。并存成本只有一条 description；卸载由用户用 `./skillhub unlink poteto-mode <agent>` 决定。
+- 不在回复里劝用户二选一。并存成本只有一条 description；卸载由用户用自己的技能管理方式决定。
 - `pstack-any` 的定位是**跨 harness 的最小可移植入口**：给 pi / codebuddy 这类上下文窄、或没装 pstack 插件的环境用。完整能力仍在母本。
 
 ### 3.4 上下文预算
@@ -143,68 +146,61 @@ description: <一句话，含 "Use only when the user names pstack-any or asks f
 
 ## 4. 安装与升级路径
 
-以下命令由用户在验收后执行。当前任务不执行。
+包目录就是安装源，不创建 hub 副本。安装只做链接，不复制正文。
 
-### 4.1 首次安装（hub 根无同名目录时）
-
-```bash
-cd ~/Desktop/skillHUB
-./skillhub add .plugins/pstack-any/skills/pstack-any claude codex pi agents codebuddy opencode
-./skillhub list | grep '^pstack-any'
-./skillhub doctor
-```
-
-`add` 的语义（源码 `cmd_add`）：要求源目录含 `SKILL.md`；`cp -R` 到 `$HUB/<basename>`，即 `pstack-any/`；再对每个 agent 执行 `ln -sfn`。目标已存在则直接报 `already in hub` 并退出，不覆盖。
-
-### 4.2 升级（hub 根已有 `pstack-any`，本机当前就是这种状态）
+### 4.1 首次安装
 
 ```bash
-cd ~/Desktop/skillHUB
-mkdir -p .replaced
-mv pstack-any ".replaced/pstack-any-$(date +%s)"
-./skillhub add .plugins/pstack-any/skills/pstack-any claude codex pi agents codebuddy opencode
-./skillhub relink
-./skillhub doctor
+git clone https://github.com/ghost-guest/pstack-any ~/pstack-any
+cd ~/pstack-any
+./bin/pstack install claude
 ```
 
-`relink` 把六家现有符号链接重新指向本 hub，不新增链接。
+`install` 的语义（`cmd_install`）：
 
-### 4.3 整包部署（含可选 `pstack-pulse` / `pstack-verify`）
+1. 校验 3 个核心 skill（`pstack-any` / `pstack-verify` / `pstack-pulse`）的 `SKILL.md` 都存在；包内另有 6 个理解技能，由入口按需读取。
+2. 对每个目标 agent 只链接这 3 个核心 skill，指向 `$PSTACK_HOME/skills/<name>`；`PSTACK_HOME` 默认是本包目录。
+3. 已存在的链接直接 `ln -sfn` 替换；真实目录先移到 `~/.pstack/replaced/<timestamp>/`。
+4. 把 `bin/pstack` 链到 `~/.local/bin`；该位置已有非链接文件时不覆盖。
+
+Windows 用 `bin\pstack.cmd install claude`，走 `bin/pstack.mjs`，目录链接用 junction。
+
+### 4.2 升级
 
 ```bash
-cd ~/Desktop/skillHUB
-./skillhub import .plugins/pstack-any/skills --force claude codex pi agents codebuddy opencode
-./skillhub relink
-./skillhub doctor
+cd ~/pstack-any
+git pull --ff-only
+./bin/pstack sync
+./bin/pstack status
 ```
 
-`--force` 的语义：`rm -rf "$HUB/$s"` 后 `cp -R`，会覆盖 hub 副本。`import` 会安装 `skills/` 下**每一个**含 `SKILL.md` 的目录，所以只有确实要三个 skill 时才用。只要入口时用 4.2。
+`sync` 只修已存在的链接，不新增；`status` 全部 `ok` 才算完成。包目录移动后同样跑 `sync`。
+
+### 4.3 卸载
+
+```bash
+cd ~/pstack-any
+./bin/pstack uninstall
+```
+
+只删六家的链接，包目录保留。
 
 ### 4.4 验收命令（必须全部通过）
 
 ```bash
-cd ~/Desktop/skillHUB
-test -f pstack-any/SKILL.md
-test -f pstack-any/references/playbooks.md
-test -f pstack-any/references/principles.md
-grep -c '^## ' pstack-any/references/playbooks.md        # 期望 22
-grep -c '^\*\*' pstack-any/references/principles.md      # 期望 24
-for a in ~/.claude/skills ~/.codex/skills ~/.pi/agent/skills ~/.agents/skills ~/.codebuddy/skills ~/.config/opencode/skill; do test -L "$a/pstack-any" && echo "ok $a"; done
-./skillhub doctor
-opencode debug skill | grep -c 'pstack-any'              # opencode 至少 1
+cd ~/pstack-any
+./bin/pstack install --dry-run
+./bin/pstack status
+./bin/pstack doctor
+./bin/pstack route --test --check-paths
+./bin/pstack route --playbook --test
+./bin/pstack lint
+node bin/pstack.mjs route --test --check-paths
 ```
 
-装完必须开新会话。六家都在启动时扫描 skills，当前会话不会热加载。
+期望：9 个 skill 中 3 个核心 skill × 六家 `ok`；`doctor: ok`；`route: 6/6`；`playbook-route: 8/8`；`lint: ok`；bash 与 Node 两版路由输出一致。
 
-### 4.5 卸载
-
-```bash
-cd ~/Desktop/skillHUB
-./skillhub unlink pstack-any claude codex pi agents codebuddy opencode
-./skillhub doctor
-```
-
-hub 副本保留；确认所有链接都摘掉后再手动删除。
+装完必须开新会话。六家都在启动时扫描技能目录，当前会话不会热加载。
 
 ---
 
@@ -223,7 +219,7 @@ hub 副本保留；确认所有链接都摘掉后再手动删除。
 校验脚本（Executor 可直接跑）：
 
 ```bash
-cd ~/Desktop/skillHUB/.plugins/pstack-any
+cd ~/pstack-any
 wc -w skills/pstack-any/SKILL.md
 grep -c '^## ' skills/pstack-any/references/playbooks.md        # 22
 grep -c '^\*\*' skills/pstack-any/references/principles.md      # 24
@@ -236,10 +232,10 @@ for f in adapters/*.md; do echo "$(wc -l < "$f") $f"; done
 
 1. 写 `skills/pstack-any/references/playbooks.md`，22 节，标题集合必须等于 `.plugins/pstack/skills/poteto-mode/playbooks/` 下 22 个文件名去掉 `.md`。
 2. 写 `skills/pstack-any/references/principles.md`，24 条，分组：Core 10 / Architecture 6 / Verification 5 / Delegation 2 / Meta 1。
-3. 写 `skills/pstack-any/SKILL.md`：frontmatter 只两字段；正文含五步路由、22 行路由表、六条“理解与对齐”路由（指向 hub 原件绝对路径，`teach` 必须调 `how` + `why`，`how` 无只读子代理时主线程只读降级）、reference 读取规则、验证 gate、与 poteto-mode 的并存规则。跑 `wc -w` ≤900。
+3. 写 `skills/pstack-any/SKILL.md`：frontmatter 只两字段；正文含五步路由、22 行路由表、六条“理解与对齐”路由（指向包内 `../<name>/SKILL.md`，`teach` 必须调 `how` + `why`，`how` 无只读子代理时主线程只读降级）、reference 读取规则、验证 gate、与 poteto-mode 的并存规则。跑 `wc -w` ≤900。
 4. 写六个 `adapters/*.md`，每份含：装在哪、怎么触发、工具映射、缺什么、注意事项、一条验证命令。
 5. 跑第 5 节校验脚本与下列验收：
    - 22 个 playbook 标题集合等于母本 22 个文件名（去 `.md`）。
    - 24 条原则标题集合等于母本 24 个 `principle-*` 目录名（去 `principle-`）。
    - `SKILL.md` 中不出现 `Task`、`AskQuestion`、`.cursor`、`readonly`、`environment: "cloud"`、`/loop` 这些专有词；必须用中性说法或指向 adapters。
-6. 不改 hub 根、不安装。把命令输出贴进报告。
+6. 不改上游母本、不生成 hub 副本。把命令输出贴进报告。
