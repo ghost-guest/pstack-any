@@ -1,8 +1,21 @@
 {
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "pstack-any",
-  "version": "1.0.0",
-  "description": "Distilled, harness-neutral pstack: one entry skill, 22 playbooks, 24 principles, a verification generator, and six verbatim understanding skills.",
+  "version": "2.0.0",
+  "description": "Verification-first agent workflow, portable across harnesses: 22 playbooks, 24 principles, an X evidence pipeline that ranks what real users report, a multi-agent planner (swarm / arena / interrogate / verify) with an evidence gate, and preflight/browser checks that exist because real runs failed.",
   "entry": "pstack-any",
+  "license": "MIT",
+  "keywords": [
+    "pstack",
+    "poteto-mode",
+    "workflow",
+    "principles",
+    "subagents",
+    "multi-agent",
+    "evidence",
+    "verification",
+    "harness-agnostic"
+  ],
   "skills": [
     "pstack-any",
     "pstack-verify",
@@ -13,7 +26,13 @@
     "reframe",
     "sharpen"
   ],
-  "license": "MIT",
+  "agents": [
+    "skills/pstack-any/agents/scout.md",
+    "skills/pstack-any/agents/builder.md",
+    "skills/pstack-any/agents/verifier.md",
+    "skills/pstack-any/agents/judge.md"
+  ],
+  "bin": { "pstack": "bin/pstack" },
   "upstream": {
     "name": "pstack",
     "repository": "https://github.com/cursor/plugins/tree/main/pstack",
@@ -21,12 +40,14 @@
     "commit": "ab87fbc",
     "author": "Lauren Tan"
   },
-  "harnesses": [
-    "claude",
-    "codex",
-    "pi",
-    "eta",
-    "codebuddy",
-    "opencode"
-  ]
+  "harnesses": {
+    "claude": "skills/pstack-any/adapters/claude.md",
+    "codex": "skills/pstack-any/adapters/codex.md",
+    "pi": "skills/pstack-any/adapters/pi.md",
+    "eta": "skills/pstack-any/adapters/eta.md",
+    "alma": "skills/pstack-any/adapters/alma.md",
+    "codebuddy": "skills/pstack-any/adapters/codebuddy.md",
+    "opencode": "skills/pstack-any/adapters/opencode.md",
+    "generic": "skills/pstack-any/adapters/generic.md"
+  }
 }

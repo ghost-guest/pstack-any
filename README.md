@@ -1,233 +1,175 @@
-English: [README.en.md](README.en.md)
-
 # pstack-any
 
-把 pstack 的方法论内核提炼成**一个入口 skill + 七个配套 skill**，可以在 Claude Code、Codex、pi、eta、CodeBuddy、opencode 六家宿主里使用。
+把 [pstack](https://github.com/cursor/plugins/tree/main/pstack) 提炼成一个**任何 agent 都能装**的工具：路由到 22 个 playbook，从 X 拉真实使用反馈并排序，把任务拆成可并行的多 agent brief，最后用证据门卡住「没跑过就说完成」。
 
-不是把上游 60 个 skill 再搬一遍。真正决定成败的是**顺序**：先有验证能力，再有路由，最后才是并行。缺第一段，后面只会更贵。
+不是把 60 个 skill 搬过来。搬的是判断规则，加上让规则能自动生效的检查。
 
-## 和上游 pstack 的关系
+---
 
-| | 上游 pstack | pstack-any |
+## 它解决什么
+
+原版 pstack 是给 Cursor 写的。离开 Cursor 会遇到四个问题，都有公开证据（见 `research/x-field-report.md`）：
+
+1. **Cursor 专有面不存在**：`Task` 参数、模型 slug、`/loop`、routines。社区为此写了约 70 个文件做适配。
+2. **skill 不读就不生效**：「只引用你读过的原则」催生最省力的合规路径——什么都不读。审计 18 次实际运行，读 playbook 0 次。
+3. **跳过的步骤没人发现**：需要 spawn 而当前执行者不能 spawn 时，整步被标 `skip` 然后消失。
+4. **多 agent 一并行就翻车**：没有可驱动的验证面时，并行只是把返工放大 N 倍。
+
+这个包对每条都给了机制，不是纪律口号。
+
+---
+
+## 三件能力
+
+### 1. 路由：任务 → 一个 playbook
+
+```bash
+cd skills/pstack-any
+node scripts/route.mjs "登录超时 30s 降到 10s"
+# {"playbook":"perf-issue","confidence":"high","reason":"matched 超时, 10s"}
+```
+
+22 个 playbook、24 条原则、18 条路由用例。任务不匹配时输出 `figure-it-out` 并说明原因，不静默选一个错的。
+
+### 2. 证据：从 X 拉真实使用反馈并排序
+
+```bash
+X_PROXY=http://127.0.0.1:7897 node scripts/evidence.mjs fetch-user poteto --filter pstack
+node scripts/evidence.mjs fetch-url https://x.com/poteto/status/2058975157503570132
+node scripts/evidence.mjs ingest data/inbox.jsonl
+node scripts/evidence.mjs report                 # 写 references/evidence/x-all.md
+node scripts/evidence.mjs best --topic pstack -n 5
+```
+
+打分：`0.30·独立佐证 + 0.22·具体性 + 0.18·作者权威 + 0.10·触达 + 0.12·结果 + 0.08·时效`。
+
+`strong` = ≥62 分 **且** 至少一个独立来源佐证；其余都是线索。缺互动数按中性计——没测过 ≠ 没人看。
+
+已采 29 条来源（X / Reddit / HN / 博客 / YouTube / GitHub Issue），结论写成 `references/best-practices.md`。
+
+### 3. 多 agent：先出 brief，再让 harness 起
+
+```bash
+node scripts/orchestrate.mjs --mode swarm --task "..." --n 4 --slices "a|b|c|d" --harness alma --out plan.json
+node scripts/orchestrate.mjs --mode arena --task "..." --n 3
+node scripts/orchestrate.mjs --mode interrogate --task "..." --n 4
+node scripts/evidence-gate.mjs --plan plan.json --evidence runs.json
+```
+
+| 模式 | 形态 | 什么时候用 |
 | --- | --- | --- |
-| skill 数量 | 60 | 8（入口 + 验证 + 6 个理解技能） |
-| 入口正文 | `poteto-mode` 约 3600 词，每个子代理重读一遍 | 833 词（`wc -w` 实测），playbook 与原则按需读取 |
-| 理解类技能 | 独立 6 个 | 正文逐字复制进本包 `skills/`，install 一并部署 |
-| Cursor 依赖 | `Task`、`.cursor/rules`、Bugbot、Automations、`/loop` | 去掉，差异写进 `adapters/` |
-| 模型角色 | Cursor 模型 slug | `models.json` + `inherit-parent` 回退 |
-| 验证 | `create-verification-skill` | `pstack verify init` 直接产出可执行脚本 |
+| `swarm` | N 个 worker，各一片 | 可切分的并行覆盖 |
+| `arena` | N 个候选 + 交叉裁判 | 选错形状会毒化整个产物 |
+| `interrogate` | N 个对抗者，只留能证明的发现 | 看起来对了，想让它被打穿 |
+| `verify` | 一个独立验证者 | 说「完成」之前 |
 
-保留：五要素 prompt 法、验证优先、24 条原则、22 条 playbook 路由、只读调查、并行切片。
+`evidence-gate` 拒绝任何缺少「命令 / 退出码 / 输出摘录 / 产物路径」的运行。缺一个角色 = 缺口，不是通过。
 
-不保留：Cursor 专有的 Automations、Bugbot、云 agent，以及 `ketchup`、`make-bot-ui`。它们不在本包默认加载面。
+### 4. 还有三件不是文档、是能跑的检查
 
-## 包内有什么
-
-| Skill | 作用 |
+| 命令 | 作用 |
 | --- | --- |
-| `pstack-any` | 入口。先复述目标，选一条 playbook，带硬规则和原则索引 |
-| `pstack-verify` | 读仓库，生成 `<repo>/.pstack/verify-<app>/`，带可执行 `verify.sh` 和功能地图 |
-| `why` | 从 commit / PR 记录回答「为什么这样、为什么没选 Y」，区分作者原话与推断 |
-| `how` | 只读探索代码库，讲清运行时流程与模块归属 |
-| `in-your-own-words` | 动手前用自己的话复述目标与问题 |
-| `teach` | 调 `how` + `why`，把一件事真正讲懂 |
-| `reframe` | 给出这行的专业术语，再用术语重写描述 |
-| `sharpen` | 把任务做深、不做大，然后重写 prompt |
+| `node scripts/preflight.mjs --port 8787` | 端口占用、harness CLI、headless 模型陷阱（实测坑） |
+| `node scripts/browser-check.mjs --url <u> --expr "window.__game" --key Space --grow bullets` | 真浏览器跑一遍：采样、按键、断言字段增长、控制台报错即失败 |
+| `node scripts/selfcheck.mjs` | 30 项包完整性检查 |
 
-入口只按包内相对路径路由这六个理解技能（`../<name>/SKILL.md`），不复制第二份正文。
+`references/field-lessons.md` 记录了这些检查为什么存在——每条都是真跑时踩出来的。
 
-22 条 playbook 与 24 条原则在 `skills/pstack-any/references/`，选中后才读对应一节，不整份预载。
+---
 
-## 安装
-
-任意新机器，两条命令：
+## 快速开始
 
 ```bash
-git clone https://github.com/ghost-guest/pstack-any ~/pstack-any
-cd ~/pstack-any && ./bin/pstack install claude     # Windows: pstack.cmd install claude
+cd skills/pstack-any
+
+node scripts/preflight.mjs          # 先体检
+node scripts/selfcheck.mjs          # 30/30 才算装好
+node scripts/route.mjs --test       # 18/18
+node scripts/evidence.mjs stats     # 29 条证据
 ```
 
-`install` 的语义：
-
-- 把包内 8 个 skill 以符号链接方式装进目标宿主的技能目录（mac / Linux）。
-- 在 Windows 上 `pstack.cmd` 走 `bin/pstack.mjs`，用 junction 建目录链接，不需要管理员。
-- 不复制正文，不做 hub 副本；包目录本身就是唯一源。
-- 已经存在的链接直接重建，可反复执行。
-- 同时把 `pstack` 链到 `~/.local/bin`（若该位置已有非链接文件，保持不动）。
-
-装全部六家：
+装进 agent（在包根跑）：
 
 ```bash
-./bin/pstack install
+node skills/pstack-any/scripts/install.mjs                 # 预览
+node skills/pstack-any/scripts/install.mjs --yes           # 建链接
+node skills/pstack-any/scripts/install.mjs --force --yes   # 替换旧链接
 ```
 
-先看不写：
+装完**必须开新会话**：多数 harness 只在启动时扫描 skills。
 
-```bash
-./bin/pstack install --dry-run
-```
+---
 
-装完必须开新会话。六家都在启动时扫描技能目录，当前会话不会热加载。
+## 适配矩阵
 
-## 五分钟上手
-
-第一次，先在你在意的仓库生成验证能力：
-
-```bash
-cd ~/path/to/repo
-~/pstack-any/bin/pstack verify init . --name myapp
-```
-
-填掉生成的 `SKILL.md` 里所有 `TODO(agent)`，跑一次：
-
-```bash
-./.pstack/verify-myapp/scripts/verify.sh
-```
-
-之后每次让 agent 干活，用这个句式：
-
-```text
-/pstack-any CSV 导出在重试时丢最后一行，失败 job 是 4812。先复现再修。
-完成判定：6 万行 fixture 每一行都导出。给我看修复前后的行数。
-```
-
-五要素：目标、可判定的完成条件、要看的证据、你已知的信息、真约束。刻意不给：怎么做、你猜的原因。
-
-不确定用哪条 playbook 时，直接说目标，入口自己选。
-
-## 六个宿主怎么触发
-
-| Harness | 技能目录 | 触发 |
+| Harness | 装在哪 | 触发 |
 | --- | --- | --- |
-| Claude Code | `~/.claude/skills` | `/pstack-any <目标>` |
-| Codex | `~/.codex/skills` | `$pstack-any <目标>` 或 `use pstack-any:` |
-| pi | `~/.pi/agent/skills` | `/skill:pstack-any <目标>` |
-| eta / Alma | `~/.agents/skills` | 提示词点名 `use pstack-any:` |
-| CodeBuddy | `~/.codebuddy/skills` | 提示词点名 `use pstack-any:` |
-| opencode | `~/.config/opencode/skill` | skill 工具加载 ID `pstack-any`，或点名 |
+| Claude Code | `~/.claude/skills/pstack-any` | `/pstack-any` |
+| Codex | `~/.codex/skills/pstack-any` | `$pstack-any` |
+| pi | `~/.pi/agent/skills/pstack-any` | `/skill:pstack-any` |
+| eta | `~/.agents/skills/pstack-any` | `use pstack-any:` |
+| Alma | `~/.config/alma/skills/pstack-any` | `use pstack-any:` |
+| CodeBuddy | `~/.codebuddy/skills/pstack-any` | `use pstack-any:` |
+| opencode | `~/.config/opencode/skill/pstack-any` | `use pstack-any:` |
 
-完整工具映射、只读子代理回退、模型选择方式见 `adapters/<harness>.md`。
+每家一份适配页在 `skills/pstack-any/adapters/`。
 
-## 命令
+---
 
-| 命令 | 用途 |
-| --- | --- |
-| `pstack install [agent..]` | 链接 8 个 skill 到宿主目录，安装 CLI；`--dry-run` 只预览 |
-| `pstack sync` | 修复已存在的链接，让它们重新指向当前包 |
-| `pstack status` | 8 个 skill × 六家的链接状态 |
-| `pstack doctor` | 缺失 skill、断链、错链、PATH |
-| `pstack uninstall [agent..]` | 摘链接，包文件不动 |
-| `pstack verify init [repo]` | 生成验证 skill 和可执行脚本 |
-| `pstack verify run [repo]` | 跑生成的 `verify.sh` |
-| `pstack panel` | 解析评审席位，打印不同 model id 与族数；不足 3 族时明写 n/3 并非零退出 |
-| `pstack rules install claude` | 写 Claude Code 的角色模型规则 |
-| `pstack principles [name]` | 查原则 |
-| `pstack playbook [name]` | 查 playbook |
-| `pstack route "<一句话>"` | 看入口路由到哪个理解技能；`--test` 跑 6 条判定，`--check-paths` 同时检查目标文件存在 |
-| `pstack route --playbook "<一句话>"` | 看命中哪条 playbook；`--playbook --test` 跑 8 条判定 |
-| `pstack harness` | 六家适配表 |
-| `pstack lint` | 检查 skill 里有没有残留 Cursor 专有名词 |
+## 从 29 条现场证据里收敛出的 5 条
 
-## 验证生成器
+完整 20 条在 `skills/pstack-any/references/best-practices.md`，每条带证据编号和强度。
+
+1. **给目标 + 可判定的完成条件，别在 prompt 里点名子技能。**（6 源，强）
+2. **先能自证，再谈并行。** 没有可驱动的验证面之前不允许多 worker。（6 源，强）
+3. **要证据，不要自我汇报。** 命令 + 退出码 + 输出摘录 + 产物路径。（6 源，强）
+4. **小活别开重流程。** 两个独立对照实验都是约 2 倍成本，方向一致、量级未定。（6 源，强）
+5. **反复犯的错落成 lint / 类型 / 测试，不要落成文档。** 文档排最后，因为跳过它不会失败。（4 源，强）
+
+---
+
+## 目录
+
+```
+skills/pstack-any/            可安装的 skill 本体（自包含）
+  SKILL.md                    入口：五步路由 + 证据门 + 多 agent（约 1100 词）
+  worker.md                   每个子代理的开场规则
+  references/                 22 playbook / 24 原则 / 最优方式 / 证据模型 / 实战教训
+  references/evidence/        生成的证据台账（29 条全量）
+  scripts/                    route / evidence / orchestrate / gate / preflight / browser-check / install / selfcheck
+  agents/                     scout / builder / verifier / judge
+  adapters/                   8 家 harness 的工具映射
+  data/                       29 条证据原始数据
+skills/how|why|teach|...      六个别名 skill（理解与对齐）
+bin/pstack                    包级 CLI：install / sync / status / doctor / verify / route
+research/                     29 条来源的现场报告与 tsv
+templates/                    验证 skill 模板
+examples/                     两次真实测试的产物（three.js / 坦克大战）
+```
+
+---
+
+## 验收
 
 ```bash
-pstack verify init <repo> --name <app>
+cd skills/pstack-any
+node scripts/selfcheck.mjs      # 期望 30/30
+node scripts/route.mjs --test   # 期望 18/18
+node scripts/preflight.mjs      # 0 fail
+node scripts/evidence.mjs best --topic pstack -n 3
 ```
 
-检测 Node / Python / Rust / Go / Swift / Make，写出：
+---
 
-```text
-<repo>/.pstack/verify-<app>/SKILL.md
-<repo>/.pstack/verify-<app>/scripts/verify.sh
-<repo>/.pstack/verify-<app>/features/README.md
-```
+## 边界（写在前面，别踩）
 
-`verify.sh` 依次跑 build、test、lint，可用 `PSTACK_SMOKE_URL` 加一条 HTTP 冒烟，证据落在 `.pstack/evidence/<timestamp>/`。
+- **X 全文搜索已关闭。** 采集是「账号时间线 + 单条帖子」。代理出口 IP 会 429，需要等或用 `--cached`。
+- **上游会漂移。** 本包对齐 pstack 0.15.51（commit `ab87fbc`）。第三方实测多数跑在 0.15.25–0.15.46。
+- **`arena` 的裁判不是自动降维打击。** 同厂商互评会趋同，`judge` 要求换厂商；做不到就写进报告。
+- **不替你改代码。** 这是流程与证据工具，不含业务逻辑。
 
-生成器只检测命令，不检测行为。`SKILL.md` 里的 `TODO(agent)` 必须由 agent 读代码补完。没跑过一次的验证技能只是草稿。
+## 版本
 
-## 依赖与前提
+`2.0.0` — 在 1.0（22 playbook + 24 原则 + 6 家适配）上加了：X 证据管道、多 agent 编排器、证据门、preflight、browser-check、实战教训台账、8 家适配。
 
-- **不需要预先安装 hub，也不需要预先安装 pstack。** clone 下来的目录就是源；`install` 只建链接，不依赖任何外部 hub 目录。
-- macOS / Linux：bash 3.2+、常规 coreutils（`grep`、`sed`、`awk`、`ln`、`readlink`）和 `jq`。`verify init` 的模板渲染还要 `python3`。
-- Windows：Node.js ≥ 18，通过 `pstack.cmd` 或 `pstack.ps1` 调用 `bin/pstack.mjs`。目录链接用 junction，不需要开发者模式或管理员权限。
-- `pstack panel` 读取包内 `models.json`。本机实测只有 2 个族可用，见下面「明确不做的事」。
-- 装完或升级后必须开新会话，宿主才会重新扫描技能目录。
-
-## 明确不做的事
-
-- **不承诺省成本。** 公开语料里的三次对照都显示加 pstack 更贵：5 个小任务 $3.455 vs $2.435（约 1.4 倍）、同一个两行 bug 多 67%、同项目两遍 30 分钟变 1 小时。它们都是 n=1，方向一致、量级未定。只在需要复现、取证、设计取舍的活上开。
-- **不覆盖 Cursor 专有能力。** Automations、Bugbot、云 agent、`ketchup`、`make-bot-ui` 不在本包；需要时去上游 pstack 用。
-- **不做 X / GitHub 实时抓取。** 公开语料是静态调研，放在 `research/`，不是运行时能力。
-- **不假装多模型评审是满的。** 本机 `pstack panel` 实测 `2/3`：有 deepseek、glm，缺 claude、gpt。命令会打印缺口并以非零退出，不允许静默退成一家。
-- **不再造第三份技能副本。** 六家链接都指向本包 `skills/`；没有 hub 副本，也没有每宿主一份正文。
-
-## 公开语料调研（静态证据）
-
-`research/sources.tsv` 是对 X、Reddit、HN、博客的逐条摘录；`research/x-field-report.md` 是分层报告；`research/repro-726.md` 是本机对「引用原则但没读原则」的复现。
-
-三次成本对照：
-
-- @dwkim601：5 个带隐藏测试的小任务，两边都 15/15，加 pstack $3.455，不加 $2.435，约 1.4 倍。
-- exploreday.in：同一个两行 bug fix，结果一致，成本多 67%。
-- Rob O'Shaughnessy：同项目各做一遍，30 分钟变 1 小时，但抓到 3 个 agent 编造的「已完成」。
-
-结论压成五条：
-
-1. 先给仓库建 `verify-<app>`，没有它不开长任务。
-2. 只对需要复现、取证、设计取舍的活开 `pstack-any`；小改走短循环。
-3. 一次只推一个可验证单元，验完再下一个。
-4. 并行只切独立切片，一个 worker 一个 worktree 或目录。
-5. 多模型评审必须真的跨三个 provider family；不足三家就明说 `2/3`。
-
-`research/load-proof/` 是六家真加载与路由粘性的实测记录，原始会话数据（`raw/`）不发布。
-
-## 没验证的部分
-
-- Windows 原生环境**未实测**：本机没有 Windows。`bin/pstack.mjs` 已做语法检查，并与 bash 版逐命令比对输出；实际 junction、`pstack.cmd`、PowerShell 执行仍待真机验证。
-- pi、CodeBuddy、opencode 是否真的支持子代理，没有全部实测。适配层按「没有」处理，属于保守假设。
-- `disable-model-invocation` 在非 Claude 宿主的行为，未全部验证。
-- 多模型评审只证到 2 个族，第三族（claude / gpt）在本机网关不可用。
-
-## 文件结构
-
-```text
-pstack-any/
-  README.md            中文主文档
-  README.en.md         English
-  INSTALL.md           安装、升级、卸载
-  SPEC.md              设计与契约
-  plugin.json          包元数据
-  NOTICE               上游归属
-  LICENSE              MIT
-  bin/pstack           macOS / Linux CLI
-  bin/pstack.mjs       Windows / Node CLI
-  bin/pstack.cmd       Windows 入口
-  bin/pstack.ps1       PowerShell 入口
-  skills/pstack-any/   入口 + references/playbooks.md + references/principles.md
-  skills/pstack-verify/
-  skills/why/  skills/how/  skills/in-your-own-words/
-  skills/teach/  skills/reframe/  skills/sharpen/
-  adapters/            六家映射
-  models.json          角色 -> 模型
-  research/            公开语料与实测记录
-  templates/           验证技能模板
-```
-
-## 维护
-
-上游 18 天出了 20 来个补丁版本。不要追每个版本。改动集中在三处：playbook、原则、验证流程；这三处变了才需要重新提炼。
-
-改完跑：
-
-```bash
-./bin/pstack lint
-./bin/pstack route --test --check-paths
-./bin/pstack route --playbook --test
-./bin/pstack install
-./bin/pstack doctor
-```
-
-## 许可
-
-MIT。上游 pstack 0.15.51（commit `ab87fbc`），作者 Lauren Tan（poteto）。六个理解技能正文逐字取自上游，同一 MIT 许可；详见 `NOTICE` 与 `LICENSE`。
+License: MIT（同上游）。上游作者 Lauren Tan。

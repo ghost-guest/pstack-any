@@ -1,0 +1,51 @@
+{
+  "updatedAt": "2026-12-06T09:00:00Z",
+  "authors": {
+    "poteto": { "name": "Lauren Tan", "role": "pstack author; ex-Meta, ex-Netflix, React core team", "weight": 1.0, "note": "primary source: ships pstack, reports her own numbers" },
+    "cursor": { "name": "Cursor", "role": "plugin publisher", "weight": 0.7, "note": "vendor account, promotional bias" },
+    "ali-irz": { "name": "Ali Irz", "role": "engineer, first-hand pstack run", "weight": 0.85, "note": "ran bug fixes and features, reported friction with specifics" },
+    "kayvane": { "name": "kayvane", "role": "engineer, two-day pstack trial", "weight": 0.8, "note": "reported ~12 PRs with diff sizes" },
+    "rob-shocks-rob-o-shaughnessy": { "name": "Rob O'Shaughnessy", "role": "engineer, A/B trial", "weight": 0.8, "note": "same project with and without pstack" },
+    "維維-ai-技術工坊-技術同溫層": { "name": "Weiwei AI workshop", "role": "reviewer, same-bug A/B trial", "weight": 0.75, "note": "reported time and cost delta for one bug" },
+    "flavio-copes": { "name": "Flavio Copes", "role": "engineer, tried pstack and a lighter alternative", "weight": 0.75, "note": "states when pstack is and is not worth it" },
+    "justmao": { "name": "justmao", "role": "engineer, cross-harness port", "weight": 0.75, "note": "same files in Claude Code, Codex, Grok, Muse at 0.15.43" },
+    "陈成-sorrycc": { "name": "Chen Cheng (sorrycc)", "role": "analyst", "weight": 0.6, "note": "19 posts + two long articles + a talk transcript; labels author-reported numbers" }
+  },
+  "feeds": {
+    "poteto": {
+      "kind": "x-timeline",
+      "url": "https://syndication.twitter.com/srv/timeline-profile/screen-name/poteto",
+      "note": "anonymous syndication endpoint; returns the promoted/top window, not a full archive"
+    }
+  },
+  "searchPlan": {
+    "note": "X closed anonymous full-text search. Find post URLs with a web search, then pipe each into fetch-url.",
+    "queries": ["site:x.com pstack poteto-mode", "site:x.com \"pstack\" cursor plugin", "\"pstack\" agent skills review", "\"poteto-mode\" experience"]
+  },
+  "secondary": [
+    {
+      "id": "gh-cursor-plugins",
+      "kind": "github",
+      "url": "https://github.com/cursor/plugins",
+      "observedAt": "2026-12-06T08:45:00Z",
+      "facts": { "stars": 21989, "forks": 2768, "openIssues": 762, "issuesAndPrsMentioningPstack": 584, "lastPush": "2026-12-05T22:25:54Z" },
+      "reading": "adoption is real and active; most pstack issues/PRs are the author's own release PRs, not user complaints"
+    },
+    {
+      "id": "pstack-plugin-json",
+      "kind": "repo",
+      "url": "https://github.com/cursor/plugins/tree/main/pstack",
+      "observedAt": "2026-12-06T08:42:00Z",
+      "facts": { "version": "0.15.51", "skills": 60, "playbooks": 22, "principles": 24 },
+      "reading": "maintenance is continuous; version drift is the main portability risk for a fork"
+    },
+    {
+      "id": "learn-pstack-zh",
+      "kind": "community-guide",
+      "url": "https://pstack.ganhai.cloud/from-poteto/complete-guide-pt-1-zh/",
+      "observedAt": "2026-12-06T08:44:00Z",
+      "facts": { "language": "zh-CN", "form": "translated author guide, multi-part" },
+      "reading": "Chinese-speaking readers need the guide translated; an English-only skill loses this audience"
+    }
+  ]
+}

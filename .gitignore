@@ -1,0 +1,6 @@
+.alma-snapshots
+.roam
+.playwright-mcp
+node_modules
+data/ranked.json
+.DS_Store

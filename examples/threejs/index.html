@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Three.js — 旋转立方体 / 光照 / FPS</title>
+<link rel="icon" href="data:,">
+<style>
+  :root { color-scheme: dark; }
+  html, body {
+    margin: 0;
+    height: 100%;
+    overflow: hidden;
+    background: #0b0e14;
+  }
+  canvas { display: block; }
+
+  #hud {
+    position: fixed;
+    inset: 14px 16px auto auto;
+    display: flex;
+    gap: 10px;
+    font: 600 13px/1.2 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    letter-spacing: 0.04em;
+    pointer-events: none;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+  .chip {
+    display: inline-flex;
+    align-items: baseline;
+    gap: 8px;
+    padding: 8px 12px;
+    border-radius: 8px;
+    background: rgba(13, 17, 23, 0.72);
+    border: 1px solid rgba(126, 231, 135, 0.28);
+    color: #7ee787;
+    backdrop-filter: blur(6px);
+    -webkit-backdrop-filter: blur(6px);
+  }
+  .chip .label { color: #8b949e; font-weight: 500; }
+  #fps-value { font-variant-numeric: tabular-nums; min-width: 4ch; }
+</style>
+
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js"
+  }
+}
+</script>
+</head>
+<body>
+
+<div id="hud">
+  <div class="chip"><span class="label">FPS</span><span id="fps-value">--</span></div>
+</div>
+
+<script type="module">
+import * as THREE from 'three';
+
+const BG = 0x0b0e14;
+
+// ---------- renderer ----------
+const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.05;
+document.body.appendChild(renderer.domElement);
+
+// ---------- scene / camera ----------
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(BG);
+scene.fog = new THREE.Fog(BG, 16, 44);
+
+const camera = new THREE.PerspectiveCamera(50, window.innerWidth / window.innerHeight, 0.1, 200);
+camera.position.set(5.2, 3.8, 6.6);
+camera.lookAt(0, 1.1, 0);
+
+// ---------- lights ----------
+const ambient = new THREE.AmbientLight(0xffffff, 0.55);
+scene.add(ambient);
+
+const directional = new THREE.DirectionalLight(0xffffff, 2.6);
+directional.position.set(6, 10, 4);
+scene.add(directional);
+
+// ---------- ground grid ----------
+const grid = new THREE.GridHelper(60, 60, 0x2f81f7, 0x1b2534);
+grid.material.transparent = true;
+grid.material.opacity = 0.55;
+scene.add(grid);
+
+// ---------- cube ----------
+const cube = new THREE.Mesh(
+  new THREE.BoxGeometry(1.8, 1.8, 1.8),
+  new THREE.MeshStandardMaterial({
+    color: 0x58a6ff,
+    roughness: 0.3,
+    metalness: 0.25
+  })
+);
+cube.position.set(0, 1.9, 0);
+scene.add(cube);
+
+// ---------- FPS HUD ----------
+const fpsValue = document.getElementById('fps-value');
+let frames = 0;
+let sampleStart = performance.now();
+
+function updateFps(now) {
+  const elapsed = (now - sampleStart) / 1000;
+  if (elapsed >= 1) {
+    fpsValue.textContent = String(Math.round(frames / elapsed));
+    frames = 0;
+    sampleStart = now;
+  }
+}
+
+// ---------- loop ----------
+let lastTime = performance.now();
+
+renderer.setAnimationLoop((now) => {
+  const dt = Math.min((now - lastTime) / 1000, 0.1); // clamp after tab switch
+  lastTime = now;
+
+  cube.rotation.x += dt * 0.55;
+  cube.rotation.y += dt * 0.9;
+  cube.rotation.z += dt * 0.22;
+
+  renderer.render(scene, camera);
+
+  frames += 1;
+  updateFps(now);
+});
+
+// ---------- resize ----------
+window.addEventListener('resize', () => {
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  renderer.setSize(window.innerWidth, window.innerHeight);
+});
+</script>
+</body>
+</html>
