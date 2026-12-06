@@ -246,6 +246,13 @@ cmd_panel() {
   if [ "$usable" -lt "$ids" ]; then
     say "note: at least one seat host has no confirmed model selection; record the returned model id on the first real panel run"
   fi
+  local percall
+  percall="$(printf '%s\n' "$seats" | while IFS=$'\t' read -r id fam host; do
+    jq -r --arg h "$host" 'if .hosts[$h].selectable == true then "yes" else "no" end' "$f"
+  done | grep -c '^yes$' || true)"
+  if [ "$percall" -lt "$usable" ]; then
+    say "note: $((usable - percall)) seat(s) are chosen at session start, not per call; run separate sessions and record each returned model id"
+  fi
   if [ "$families" -lt "$min" ]; then
     count="$(printf '%s\n' "$seats" | cut -f2 | sort -u | tr '\n' ' ')"
     local missing
