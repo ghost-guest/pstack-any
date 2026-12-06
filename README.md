@@ -145,12 +145,12 @@ node skills/pstack-any/scripts/install.mjs --yes    # 建链接
 | `node scripts/preflight.mjs` | 端口占用、CLI 是否在、headless 模型陷阱 |
 | `node scripts/browser-check.mjs --url <u> --expr "<js>"` | 真浏览器跑一遍，按键、断言、收集控制台报错 |
 | `node scripts/evidence.mjs` | 从 X 拉公开反馈、打分、写证据台账（29 条来源） |
-| `node scripts/orchestrate.mjs` | 需要同时开多个 agent 时，生成互相不打架的 brief |
+| `extras/multi-agent/` | 需要同时开多个 agent 时，生成互不打架的 brief，外加一道证据门 |
 
 关于最后两个：
 
 - **X 证据**是为了回答「这个做法到底有没有人验证过」。结论在 `skills/pstack-any/references/best-practices.md`，20 条，每条带来源编号和强度。
-- **多 agent** 只在任务能干净切开时用。默认是单 agent；没有可驱动的验证面之前，不要并行。
+- **多 agent** 拆到了 `extras/multi-agent/`，默认是单 agent。只在任务能干净切开、且已有可驱动验证面时才用；两者缺一，并行只会放大返工。
 
 `references/field-lessons.md` 记着这些检查为什么存在——每条都是真跑失败后补的。
 
@@ -164,8 +164,9 @@ skills/
   pstack-verify/       验证 skill 生成器
   how/ why/ teach/ reframe/ sharpen/ in-your-own-words/
   pstack-any/references/    playbooks · principles · best-practices · field-lessons
-  pstack-any/scripts/       route · selfcheck · preflight · browser-check · evidence · orchestrate
+  pstack-any/scripts/       route · selfcheck · preflight · browser-check · evidence
   pstack-any/adapters/      8 家 harness 的工具映射
+extras/multi-agent/    可选：swarm / arena / interrogate / verify 的 brief 生成 + 证据门
 research/              29 条来源的现场报告
 examples/              three.js 场景 + canvas 坦克大战（都验过）
 bin/pstack             包级 CLI：install / sync / status / doctor

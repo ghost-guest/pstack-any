@@ -27,11 +27,14 @@
     "sharpen"
   ],
   "agents": [
-    "skills/pstack-any/agents/scout.md",
-    "skills/pstack-any/agents/builder.md",
-    "skills/pstack-any/agents/verifier.md",
-    "skills/pstack-any/agents/judge.md"
+    "extras/multi-agent/agents/scout.md",
+    "extras/multi-agent/agents/builder.md",
+    "extras/multi-agent/agents/verifier.md",
+    "extras/multi-agent/agents/judge.md"
   ],
+  "extras": {
+    "multi-agent": "extras/multi-agent/README.md"
+  },
   "bin": { "pstack": "bin/pstack" },
   "upstream": {
     "name": "pstack",

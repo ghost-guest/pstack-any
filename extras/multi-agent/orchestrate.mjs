@@ -14,7 +14,7 @@ import { writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
+const ROOT = dirname(fileURLToPath(import.meta.url));
 const argv = process.argv.slice(2);
 const flag = (n, d = null) => {
   const i = argv.indexOf(`--${n}`);
@@ -48,7 +48,11 @@ const HARNESS = {
   generic: { spawn: 'your subagent tool', todo: 'your todo tool', read: 'your file reader', shell: 'your shell tool', readonly: 'brief says "do not edit"', model: 'your model setting' },
 };
 const h = HARNESS[harness] || HARNESS.generic;
-const WORKER = `Read ${join(ROOT, 'worker.md')} before anything else.`;
+// worker.md and the brief writer live together; the skill they point into may be
+// installed elsewhere, so it is resolved separately (and overridable).
+const HERE = dirname(fileURLToPath(import.meta.url));
+const SKILL_ROOT = flag('skill-root', join(HERE, '../../skills/pstack-any'));
+const WORKER = `Read ${join(HERE, 'worker.md')} before anything else.`;
 
 function brief(slice, extra = '') {
   return [
@@ -158,7 +162,7 @@ function buildVerify() {
 const plan = {
   ...(mode === 'arena' ? buildArena() : mode === 'interrogate' ? buildInterrogate() : mode === 'verify' ? buildVerify() : buildSwarm()),
   plannedAt: new Date().toISOString(),
-  task, donePredicate: done, harness, harnessTools: h, skillRoot: ROOT,
+  task, donePredicate: done, harness, harnessTools: h, skillRoot: SKILL_ROOT,
 };
 
 function toMarkdown(p) {

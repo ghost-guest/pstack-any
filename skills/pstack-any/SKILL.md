@@ -5,7 +5,7 @@ description: Verification-first engineering workflow distilled from pstack, harn
 
 # pstack-any
 
-Three rules carry the value: go deep before going fast; prove it on the real artifact, never a compile or self-report; one verifiable unit at a time. Two tools make it more than a crib sheet: `scripts/evidence.mjs` ranks what real users report from X into a citable ledger, and `scripts/orchestrate.mjs` turns a task into briefs for swarm / arena / interrogate / verify in whatever harness is running.
+Three rules carry the value: go deep before going fast; prove it on the real artifact, never a compile or self-report; one verifiable unit at a time. One tool makes it more than a crib sheet: `scripts/evidence.mjs` ranks what real users report from X into a citable ledger.
 
 Paths below are relative to the directory holding this file.
 
@@ -49,8 +49,6 @@ Re-route when the task changes. Never carry a playbook into a second, unrelated 
 |`node scripts/evidence.mjs ingest <file.jsonl>`|evidence from any source|
 |`node scripts/evidence.mjs report --topic <t>`|rank and write `references/evidence/x-<t>.md`|
 |`node scripts/evidence.mjs best --topic <t>`|print the top claims|
-|`node scripts/orchestrate.mjs --mode swarm\|arena\|interrogate\|verify`|brief set + gate for this harness|
-|`node scripts/evidence-gate.mjs --plan <p> --evidence <e>`|reject a run missing command, exit code, output, artifact|
 |`node scripts/preflight.mjs [--port 8787]`|node, curl, port, harness CLI, headless model trap|
 |`node scripts/browser-check.mjs --url <u> --expr "<js>"`|real-browser run: sample, press a key, assert a field grew or changed, fail on console error|
 |`node scripts/install.mjs [--yes] [--force]`|link this skill into every agent's skills dir|
@@ -69,24 +67,6 @@ Before calling a practice "best", "proven", or "what everyone does":
 5. No evidence and no time: label it `inferred` or `guess`. Presenting a guess as measured is not allowed.
 
 The gate applies to your own design too. If you cannot show why a step earns its place, cut the step.
-
-## Multi-agent
-
-Plan first, spawn second. `orchestrate.mjs` writes the briefs; the harness spawns them.
-
-|Mode|Shape|Use when|
-|---|---|---|
-|`swarm`|N workers, one slice each|parallel coverage over separable files or cases|
-|`arena`|N candidates, same brief, cross-judge|one wrong shape would poison the artifact|
-|`interrogate`|N adversaries, only proven findings survive|a change looks right and you want it broken|
-|`verify`|one independent verifier|before you say done|
-
-Every mode:
-
-- Keep slices disjoint or give each worker a worktree; resolve shared writes before spawning, never after.
-- Spawn all briefs in one message with an explicit output path each. Every brief opens with `Read <abs>/worker.md before anything else.` and ends with the evidence it returns. Prefer a fresh worker over a resumed one.
-- Review every diff and rerun the check yourself. No subagent tool: run sequentially, same bar, say so once.
-- After the run: `evidence-gate.mjs`. A missing role is a gap, never a pass.
 
 ## Hard rules
 

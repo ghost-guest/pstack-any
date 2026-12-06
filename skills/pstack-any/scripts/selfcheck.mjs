@@ -12,12 +12,11 @@ const checks = [];
 const add = (ok, label, detail = '') => checks.push({ ok, label, detail });
 
 const files = [
-  'SKILL.md', 'worker.md',
+  'SKILL.md',
   'references/playbooks.md', 'references/principles.md',
   'references/best-practices.md', 'references/evidence-model.md', 'references/field-lessons.md',
   'scripts/preflight.mjs', 'scripts/browser-check.mjs',
-  'scripts/evidence.mjs', 'scripts/orchestrate.mjs', 'scripts/evidence-gate.mjs', 'scripts/install.mjs',
-  'agents/scout.md', 'agents/builder.md', 'agents/verifier.md', 'agents/judge.md',
+  'scripts/evidence.mjs', 'scripts/install.mjs',
 ];
 for (const f of files) add(existsSync(join(ROOT, f)), f);
 
@@ -64,15 +63,24 @@ try {
 
 const skillText = existsSync(join(ROOT, 'SKILL.md')) ? readFileSync(join(ROOT, 'SKILL.md'), 'utf8') : '';
 add(/^## Evidence/m.test(skillText), 'SKILL.md has an evidence gate');
-add(/^## Multi-agent/m.test(skillText), 'SKILL.md has multi-agent rules');
+
 add(!skillText.includes('../../research'), 'SKILL.md paths stay inside the skill dir');
 
 const words = skillText.split(/\s+/).filter(Boolean).length;
 add(words <= 1100, 'SKILL.md under budget', `${words}/1100 words`);
 
-const workerText = existsSync(join(ROOT, 'worker.md')) ? readFileSync(join(ROOT, 'worker.md'), 'utf8') : '';
-add(/port/i.test(workerText) && /check it is free/i.test(workerText), 'worker.md: port rule');
-add(/goes in the result as its own line/i.test(workerText), 'worker.md: downgrades are reported');
+// The multi-agent half is optional and lives in extras/. Checked when present,
+// skipped (not failed) when the skill was installed on its own.
+const extras = join(up(2), 'extras/multi-agent');
+if (existsSync(extras)) {
+  for (const f of ['orchestrate.mjs', 'evidence-gate.mjs', 'worker.md']) {
+    add(existsSync(join(extras, f)), `extras/multi-agent/${f}`);
+  }
+  const wt = existsSync(join(extras, 'worker.md')) ? readFileSync(join(extras, 'worker.md'), 'utf8') : '';
+  add(/check it is free/i.test(wt), 'worker.md: port rule');
+  add(/goes in the result as its own line/i.test(wt), 'worker.md: downgrades are reported');
+  add(/no output after two minutes/i.test(wt), 'worker.md: hung checks time out');
+}
 
 const bad = checks.filter((c) => !c.ok);
 const w = Math.max(...checks.map((c) => c.label.length));
