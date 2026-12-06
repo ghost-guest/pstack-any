@@ -1,0 +1,27 @@
+{
+  "name": "pstack-any",
+  "version": "1.0.0",
+  "description": "Distilled, harness-neutral pstack: one entry skill, 22 playbooks, 24 principles, a verification generator, and a signal reader.",
+  "entry": "pstack-any",
+  "skills": [
+    "pstack-any",
+    "pstack-verify",
+    "pstack-pulse"
+  ],
+  "license": "MIT",
+  "upstream": {
+    "name": "pstack",
+    "repository": "https://github.com/cursor/plugins/tree/main/pstack",
+    "version": "0.15.51",
+    "commit": "ab87fbc",
+    "author": "Lauren Tan"
+  },
+  "harnesses": [
+    "claude",
+    "codex",
+    "pi",
+    "eta",
+    "codebuddy",
+    "opencode"
+  ]
+}

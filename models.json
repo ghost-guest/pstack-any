@@ -1,0 +1,99 @@
+{
+  "version": 2,
+  "generated_by": "pstack-any",
+  "generated_on": "2026-12-06",
+  "budget": "large",
+  "note": "Host model tables read from local config on this machine. 'catalog' means the id is listed by the host; it is not proof the id answers. Per-call selection is marked selectable true only where the host documents it.",
+  "roles": {
+    "feature, refactoring": "inherit-parent",
+    "bug-fix": "inherit-parent",
+    "perf-issue": "inherit-parent",
+    "judgment and prose": "inherit-parent",
+    "verification": "inherit-parent",
+    "swarm workers": "inherit-parent"
+  },
+  "hosts": {
+    "claude": {
+      "selectable": true,
+      "how": "Agent model=opus|sonnet|haiku plus effort",
+      "models": ["opus", "sonnet", "haiku"],
+      "session_model": "auto/deepseek-v4.1-flash",
+      "source": "~/.claude/settings.json",
+      "verified": false
+    },
+    "codex": {
+      "selectable": true,
+      "how": "spawn_agent model + reasoning_effort",
+      "models": ["auto/deepseek-v4.1-flash"],
+      "session_model": "auto/deepseek-v4.1-flash",
+      "source": "~/.codex/config.toml",
+      "verified": true
+    },
+    "pi": {
+      "selectable": false,
+      "how": "per-call model selection not confirmed",
+      "models": [
+        "anyrouter/claude-opus-4-8",
+        "anyrouter/claude-fable-5",
+        "anyrouter-codex/gpt-5.6-sol",
+        "token/gpt-5.5",
+        "zenai/gpt-5.4",
+        "aihub/gpt-5.6-terra",
+        "magpie/auto/deepseek-v4.1-flash",
+        "magpie/rn-magipe/auto/glm-5.3-flash"
+      ],
+      "session_model": null,
+      "source": "~/.pi/agent/models.json",
+      "verified": false
+    },
+    "eta": {
+      "selectable": false,
+      "session_selectable": true,
+      "how": "session model chosen at start",
+      "models": [
+        "auto/deepseek-v4.1-flash",
+        "auto/deepseek-v4.1-flash-1017",
+        "opencode-go/deepseek-v4.1-flash",
+        "hub-linuxdo/deepseek-v4.1-flash",
+        "rn-magipe/auto/deepseek-v4.1-flash",
+        "rn-magipe/auto/glm-5.3-flash",
+        "rn-magipe/yunyuntun/deepseek-v4.1-flash-1017",
+        "rn-magipe/yunyuntun/deepseek-v4.1-flash"
+      ],
+      "session_model": null,
+      "source": "~/.eta/config.json",
+      "verified": true
+    },
+    "codebuddy": {
+      "selectable": false,
+      "how": "unverified; no binary or docs on this machine",
+      "models": [],
+      "session_model": null,
+      "source": "none",
+      "verified": false
+    },
+    "opencode": {
+      "selectable": false,
+      "how": "agent config, not per call",
+      "models": ["magpie/auto/deepseek-v4.1-flash"],
+      "session_model": "magpie/auto/deepseek-v4.1-flash",
+      "source": "~/.config/opencode/opencode.json",
+      "verified": true
+    }
+  },
+  "panel": {
+    "min_families": 3,
+    "seats": [
+      {"id": "auto/deepseek-v4.1-flash", "family": "deepseek", "host": "eta"},
+      {"id": "rn-magipe/auto/glm-5.3-flash", "family": "glm", "host": "eta"}
+    ],
+    "catalog_families": ["claude", "gpt", "deepseek", "glm"],
+    "note": "Seats count only hosts that can choose the model (per call or per session) and whose ids were read from local config. pi lists claude/gpt ids but per-call selection is unconfirmed, so they are not seats.",
+    "on_shortfall": "print n/min and the missing families; never silently collapse to one model"
+  },
+  "budget_levels": {
+    "large": "xhigh",
+    "medium": "high",
+    "small": "medium"
+  }
+}

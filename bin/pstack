@@ -1,0 +1,1023 @@
+#!/usr/bin/env bash
+# pstack-any: distilled, harness-neutral pstack tooling.
+set -uo pipefail
+
+VERSION="1.0.0"
+SOURCE="${BASH_SOURCE[0]}"
+while [ -L "$SOURCE" ]; do
+  SOURCE_DIR="$(cd -P "$(dirname "$SOURCE")" && pwd)"
+  SOURCE="$(readlink "$SOURCE")"
+  case "$SOURCE" in
+    /*) ;;
+    *) SOURCE="$SOURCE_DIR/$SOURCE" ;;
+  esac
+done
+SELF_DIR="$(cd -P "$(dirname "$SOURCE")" && pwd)"
+PKG_DIR="$(cd "$SELF_DIR/.." && pwd)"
+if [ -n "${PSTACK_HUB:-}" ]; then
+  HUB="$(cd "$PSTACK_HUB" && pwd)"
+else
+  HUB="$(cd "$PKG_DIR/../.." && pwd)"
+fi
+
+SKILLS=(pstack-any pstack-verify pstack-pulse)
+AGENTS=(claude codex pi agents codebuddy opencode)
+
+die() { echo "pstack: $*" >&2; exit 1; }
+say() { printf '%s\n' "$*"; }
+
+agent_dir() {
+  case "$1" in
+    claude)    echo "$HOME/.claude/skills" ;;
+    codex)     echo "$HOME/.codex/skills" ;;
+    pi)        echo "$HOME/.pi/agent/skills" ;;
+    agents)    echo "$HOME/.agents/skills" ;;
+    codebuddy) echo "$HOME/.codebuddy/skills" ;;
+    opencode)  echo "$HOME/.config/opencode/skill" ;;
+    *) return 1 ;;
+  esac
+}
+
+is_agent() {
+  local a
+  for a in "${AGENTS[@]}"; do [ "$a" = "$1" ] && return 0; done
+  return 1
+}
+
+usage() {
+  cat <<'EOF'
+usage: pstack <command> [args]
+
+  install [agent..]          deploy the three skills into the hub, link them to
+                             agents, and put `pstack` on PATH (~/.local/bin)
+                             options: --dry-run  --no-deploy  --agents a,b
+  sync                       redeploy from source, repair existing links, then
+                             diff every hub copy against its source
+                             options: --dry-run
+  status                     skill-by-agent link table and hub drift
+  doctor                     broken links, missing skills, PATH, X token
+  uninstall [agent..]        remove the links (hub copies stay)
+
+  verify init [repo]         generate <repo>/.pstack/verify-<app>/ with a
+                             runnable scripts/verify.sh
+                             options: --name <app>  --force  --dry-run
+  verify run [repo]          run the generated verify.sh
+
+  pulse <query>              fetch usage signal from X and GitHub, write a digest
+                             options: --source x|github|all  --limit N
+                                      --from <file.json>  --out <dir>
+  rules install [claude|cursor|all] [--budget large|medium|small] [--dry-run]
+  panel                      resolve the review panel from models.json and
+                             print the distinct model ids and families
+                             options: --hosts
+
+  principles [name]          print the distilled principles
+  playbook [name]            list playbooks, or print one
+  route <sentence>           show which understanding skill the entry routes to
+                             (--test runs the six trigger checks)
+  route --playbook <sentence>  show which playbook the entry routes to
+                             (--playbook --test runs eight routing checks)
+  brief [kind]               print a goal brief template
+  harness [name]             list adapters, or print one
+  lint                       fail if a skill carries a harness-specific name
+  version
+
+agents: claude codex pi agents codebuddy opencode
+EOF
+}
+
+diff_quiet() {
+  diff -rq -x .DS_Store "$1" "$2" >/dev/null 2>&1
+}
+
+deploy_one() {
+  local name="$1" src="$PKG_DIR/skills/$1" dst="$HUB/$1" state="ok"
+  [ -f "$src/SKILL.md" ] || die "missing source skill: $src"
+  if [ -d "$dst" ] && ! diff_quiet "$src" "$dst"; then state="updated"; fi
+  rm -rf "$dst"
+  cp -R "$src" "$dst"
+  say "$state $name -> $dst"
+}
+
+link_one() {
+  local name="$1" agent="$2" ad target backup
+  ad="$(agent_dir "$agent")" || die "unknown agent: $agent"
+  target="$HUB/$name"
+  [ -d "$target" ] || die "not in hub: $name (run: pstack install)"
+  mkdir -p "$ad"
+  if [ -e "$ad/$name" ] && [ ! -L "$ad/$name" ]; then
+    backup="$HUB/.replaced/$agent-$name-$(date +%s)"
+    mkdir -p "$(dirname "$backup")"
+    mv "$ad/$name" "$backup"
+    say "moved existing real dir $ad/$name -> $backup"
+  fi
+  ln -sfn "$target" "$ad/$name"
+}
+
+cmd_install() {
+  local dry=0 deploy=1 agents=() a
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --dry-run) dry=1 ;;
+      --no-deploy) deploy=0 ;;
+      --agents) shift; IFS=',' read -r -a _a <<< "${1:-}"; agents+=("${_a[@]}") ;;
+      --agents=*) IFS=',' read -r -a _a <<< "${1#--agents=}"; agents+=("${_a[@]}") ;;
+      -*) die "unknown option: $1" ;;
+      *) agents+=("$1") ;;
+    esac
+    shift
+  done
+  [ "${#agents[@]}" -eq 0 ] && agents=("${AGENTS[@]}")
+
+  for a in "${agents[@]}"; do is_agent "$a" || die "unknown agent: $a"; done
+  [ -d "$HUB" ] || die "hub does not exist: $HUB (set PSTACK_HUB)"
+
+  if [ "$dry" -eq 1 ]; then
+    say "would deploy: ${SKILLS[*]} -> $HUB"
+    say "would link to: ${agents[*]}"
+    say "would symlink: $HOME/.local/bin/pstack -> $SELF_DIR/pstack"
+    return 0
+  fi
+
+  if [ "$deploy" -eq 1 ]; then
+    for a in "${SKILLS[@]}"; do deploy_one "$a"; done
+  fi
+  for a in "${agents[@]}"; do
+    for name in "${SKILLS[@]}"; do link_one "$name" "$a"; done
+    say "linked ${#SKILLS[@]} skills -> $a"
+  done
+
+  mkdir -p "$HOME/.local/bin"
+  if [ -L "$HOME/.local/bin/pstack" ] || [ ! -e "$HOME/.local/bin/pstack" ]; then
+    ln -sfn "$SELF_DIR/pstack" "$HOME/.local/bin/pstack"
+    say "pstack -> $HOME/.local/bin/pstack"
+  else
+    say "note: $HOME/.local/bin/pstack exists and is not a symlink; left alone"
+  fi
+
+  if [ -x "$HUB/skillhub" ]; then
+    ( cd "$HUB" && ./skillhub index >/dev/null 2>&1 ) && say "refreshed $HUB/manifest.json"
+  fi
+  say "done. open a new agent session for the skills to load."
+}
+
+cmd_sync() {
+  local dry=0 name a ad bad=0
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --dry-run) dry=1 ;;
+      *) die "unknown option: $1" ;;
+    esac
+    shift
+  done
+  [ -d "$HUB" ] || die "hub does not exist: $HUB (set PSTACK_HUB)"
+  for name in "${SKILLS[@]}"; do
+    if [ "$dry" -eq 1 ]; then
+      diff_quiet "$PKG_DIR/skills/$name" "$HUB/$name" || say "would update $name"
+    else
+      deploy_one "$name" >/dev/null
+    fi
+  done
+  for a in "${AGENTS[@]}"; do
+    ad="$(agent_dir "$a")"
+    [ -d "$ad" ] || continue
+    for name in "${SKILLS[@]}"; do
+      if [ -L "$ad/$name" ] && [ "$dry" -eq 0 ]; then
+        ln -sfn "$HUB/$name" "$ad/$name"
+      fi
+    done
+  done
+  for name in "${SKILLS[@]}"; do
+    if [ "$dry" -eq 0 ] && ! diff_quiet "$PKG_DIR/skills/$name" "$HUB/$name"; then
+      say "DRIFT $name: source and hub differ"
+      bad=$((bad + 1))
+    fi
+    for a in "${AGENTS[@]}"; do
+      ad="$(agent_dir "$a")"
+      if [ -L "$ad/$name" ] && [ ! -e "$ad/$name" ]; then
+        say "BROKEN $a/$name"
+        bad=$((bad + 1))
+      fi
+    done
+  done
+  if [ "$dry" -eq 0 ] && [ -x "$HUB/skillhub" ]; then
+    ( cd "$HUB" && ./skillhub index >/dev/null 2>&1 ) || say "note: skillhub index failed"
+  fi
+  if [ "$bad" -eq 0 ]; then
+    if [ "$dry" -eq 1 ]; then
+      say "sync: dry run, nothing written"
+    else
+      say "sync: ok (${#SKILLS[@]} skills, source == hub)"
+    fi
+  else
+    say "sync: $bad problem(s)"
+  fi
+  return "$bad"
+}
+
+cmd_panel() {
+  local f="$PKG_DIR/models.json" hosts=0
+  [ -f "$f" ] || die "missing $f"
+  [ "${1:-}" = "--hosts" ] && hosts=1
+  if [ "$hosts" -eq 1 ]; then
+    say "host	selectable	models	source"
+    jq -r '.hosts | to_entries[] | [.key, (.value.selectable|tostring), ((.value.models|length)|tostring), .value.source] | @tsv' "$f"
+    return 0
+  fi
+  local seats
+  seats="$(jq -r '.panel.seats[]? | [.id, .family, .host] | @tsv' "$f")"
+  if [ -z "$seats" ]; then
+    say "panel: 0 seats configured in models.json"
+    return 1
+  fi
+  say "seat	host	family	model"
+  printf '%s\n' "$seats" | awk -F '\t' '{printf "%d\t%s\t%s\t%s\n", NR, $3, $2, $1}'
+  local families ids min count
+  families="$(printf '%s\n' "$seats" | cut -f2 | sort -u | wc -l | tr -d ' ')"
+  ids="$(printf '%s\n' "$seats" | cut -f1 | sort -u | wc -l | tr -d ' ')"
+  min="$(jq -r '.panel.min_families // 3' "$f")"
+  say "distinct model ids: $ids"
+  say "distinct families: $families/$min"
+  local usable
+  usable="$(printf '%s\n' "$seats" | while IFS=$'\t' read -r id fam host; do
+    jq -r --arg h "$host" 'if (.hosts[$h].selectable == true or .hosts[$h].session_selectable == true) then "yes" else "no" end' "$f"
+  done | grep -c '^yes$' || true)"
+  say "usable seats: $usable/$ids"
+  if [ "$usable" -lt "$ids" ]; then
+    say "note: at least one seat host has no confirmed model selection; record the returned model id on the first real panel run"
+  fi
+  if [ "$families" -lt "$min" ]; then
+    count="$(printf '%s\n' "$seats" | cut -f2 | sort -u | tr '\n' ' ')"
+    local missing
+    missing="$(comm -23 \
+      <(jq -r '.panel.catalog_families[]?' "$f" | sort -u) \
+      <(printf '%s\n' "$seats" | cut -f2 | sort -u) | tr '\n' ' ')"
+    say "panel: $families/$min, have: $count; missing: ${missing:-unknown}"
+    say "do not run this as a multi-model panel; report the shortfall instead"
+    return 1
+  fi
+  return 0
+}
+
+cmd_uninstall() {
+  local agents=("$@") a name p
+  [ "${#agents[@]}" -eq 0 ] && agents=("${AGENTS[@]}")
+  for a in "${agents[@]}"; do
+    is_agent "$a" || die "unknown agent: $a"
+    ad="$(agent_dir "$a")"
+    for name in "${SKILLS[@]}"; do
+      p="$ad/$name"
+      if [ -L "$p" ]; then rm -f "$p"; say "unlinked $name from $a"; fi
+    done
+  done
+}
+
+cmd_status() {
+  local name a ad state drift
+  printf '%-16s %-7s' "skill" "hub"
+  for a in "${AGENTS[@]}"; do printf ' %-10s' "$a"; done
+  printf '\n'
+  for name in "${SKILLS[@]}"; do
+    if [ -f "$HUB/$name/SKILL.md" ]; then
+      if diff_quiet "$PKG_DIR/skills/$name" "$HUB/$name"; then state="ok"; else state="drift"; fi
+    else
+      state="missing"
+    fi
+    printf '%-16s %-7s' "$name" "$state"
+    for a in "${AGENTS[@]}"; do
+      ad="$(agent_dir "$a")"
+      if [ -L "$ad/$name" ] && [ -e "$ad/$name" ]; then
+        printf ' %-10s' "ok"
+      elif [ -L "$ad/$name" ]; then
+        printf ' %-10s' "BROKEN"
+      elif [ -e "$ad/$name" ]; then
+        printf ' %-10s' "real-dir"
+      else
+        printf ' %-10s' "-"
+      fi
+    done
+    printf '\n'
+  done
+}
+
+cmd_doctor() {
+  local bad=0 name a ad target
+  [ -d "$HUB" ] || { say "hub missing: $HUB"; return 1; }
+  for name in "${SKILLS[@]}"; do
+    if [ ! -f "$HUB/$name/SKILL.md" ]; then
+      say "MISSING hub skill: $name"; bad=$((bad + 1))
+    elif ! diff_quiet "$PKG_DIR/skills/$name" "$HUB/$name"; then
+      say "DRIFT hub copy differs from source: $name"; bad=$((bad + 1))
+    fi
+    for a in "${AGENTS[@]}"; do
+      ad="$(agent_dir "$a")"
+      if [ -L "$ad/$name" ]; then
+        target="$(readlink "$ad/$name")"
+        if [ ! -e "$ad/$name" ]; then
+          say "BROKEN $a/$name -> $target"; bad=$((bad + 1))
+        fi
+      fi
+    done
+  done
+  command -v pstack >/dev/null 2>&1 && say "path: pstack=$(command -v pstack)" || say "path: pstack not on PATH"
+  if [ -n "${X_BEARER_TOKEN:-}" ]; then say "x: token set"; else say "x: no X_BEARER_TOKEN (pulse will skip X)"; fi
+  [ "$bad" -eq 0 ] && say "doctor: ok" || say "doctor: $bad problem(s)"
+  return "$bad"
+}
+
+add_line() {
+  local var="$1" line="$2" cur
+  cur="${!var}"
+  case $'\n'"$cur" in
+    *$'\n'"$line"$'\n'*) return 0 ;;
+  esac
+  printf -v "$var" '%s%s\n' "$cur" "$line"
+}
+
+detect_stack() {
+  BUILD_CMDS=""; TEST_CMDS=""; LINT_CMDS=""; DEV_CMD=""; NOTES=""
+
+  if [ -f package.json ]; then
+    local pm="npm" has
+    [ -f pnpm-lock.yaml ] && pm="pnpm"
+    [ -f yarn.lock ] && pm="yarn"
+    if [ -f bun.lockb ] || [ -f bun.lock ]; then pm="bun"; fi
+    has() { jq -e --arg s "$1" '.scripts[$s] // empty' package.json >/dev/null 2>&1; }
+    if has build; then
+      case "$pm" in yarn) add_line BUILD_CMDS "yarn build" ;; *) add_line BUILD_CMDS "$pm run build" ;; esac
+    fi
+    if has test; then
+      case "$pm" in yarn) add_line TEST_CMDS "yarn test" ;; *) add_line TEST_CMDS "$pm run test" ;; esac
+    fi
+    if has lint; then
+      case "$pm" in yarn) add_line LINT_CMDS "yarn lint" ;; *) add_line LINT_CMDS "$pm run lint" ;; esac
+    fi
+    if has dev; then
+      case "$pm" in yarn) DEV_CMD="yarn dev" ;; *) DEV_CMD="$pm run dev" ;; esac
+    elif has start; then
+      case "$pm" in yarn) DEV_CMD="yarn start" ;; *) DEV_CMD="$pm run start" ;; esac
+    fi
+    add_line NOTES "- package manager: $pm"
+    local port
+    port="$(grep -h -m1 -E '^(PORT|VITE_PORT|APP_PORT)=' .env.example .env 2>/dev/null | head -1 || true)"
+    [ -n "$port" ] && add_line NOTES "- port hint: $port"
+  fi
+
+  local py=0
+  if [ -f pyproject.toml ] || [ -f requirements.txt ] || [ -f pytest.ini ] || [ -f setup.py ]; then py=1; fi
+  if ls ./*.py >/dev/null 2>&1; then py=1; fi
+  if [ "$py" -eq 1 ]; then
+    if [ -d tests ] || [ -f pytest.ini ] || grep -q 'pytest' pyproject.toml 2>/dev/null; then
+      add_line TEST_CMDS "python3 -m pytest -q"
+    fi
+    if grep -q '^\[build-system\]' pyproject.toml 2>/dev/null; then
+      add_line BUILD_CMDS "python3 -m build"
+      add_line NOTES "- python build needs the \`build\` package installed"
+    fi
+    add_line NOTES "- python: uses the interpreter on PATH; activate the project venv first if it has one"
+  fi
+
+  if [ -f Cargo.toml ]; then
+    add_line BUILD_CMDS "cargo build"
+    add_line TEST_CMDS "cargo test"
+  fi
+  if [ -f go.mod ]; then
+    add_line BUILD_CMDS "go build ./..."
+    add_line TEST_CMDS "go test ./..."
+  fi
+  if [ -f Package.swift ]; then
+    add_line BUILD_CMDS "swift build"
+    add_line TEST_CMDS "swift test"
+  fi
+  if [ -f Makefile ] || [ -f makefile ]; then
+    if grep -qE '^[a-zA-Z0-9_-]*build[a-zA-Z0-9_-]*:' Makefile 2>/dev/null && [ -z "$BUILD_CMDS" ]; then
+      add_line BUILD_CMDS "make build"
+    fi
+    if grep -qE '^[a-zA-Z0-9_-]*test[a-zA-Z0-9_-]*:' Makefile 2>/dev/null && [ -z "$TEST_CMDS" ]; then
+      add_line TEST_CMDS "make test"
+    fi
+  fi
+  if ls ./*.xcodeproj >/dev/null 2>&1; then
+    add_line NOTES "- Xcode project detected; add the simulator build and UI drive commands by hand"
+  fi
+
+  [ -z "$BUILD_CMDS$TEST_CMDS$LINT_CMDS" ] && add_line NOTES "- no build or test command detected; fill the script by hand"
+  [ -z "$NOTES" ] && NOTES="- none"
+}
+
+make_rows() {
+  local kind="$1" text="$2" line
+  [ -z "$text" ] && return 0
+  printf '%s\n' "$text" | while IFS= read -r line; do
+    [ -z "$line" ] && continue
+    printf '| %s | `%s` | detected |\n' "$kind" "$line"
+  done
+}
+
+cmd_verify_init() {
+  local repo="." name="" force=0 dry=0
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --name) shift; name="${1:-}" ;;
+      --name=*) name="${1#--name=}" ;;
+      --force) force=1 ;;
+      --dry-run) dry=1 ;;
+      -*) die "unknown option: $1" ;;
+      *) repo="$1" ;;
+    esac
+    shift
+  done
+  [ -d "$repo" ] || die "not a directory: $repo"
+  repo="$(cd "$repo" && pwd)"
+  local app slug outdir
+  app="$(basename "$repo")"
+  slug="${name:-$app}"
+  slug="$(printf '%s' "$slug" | tr '[:upper:]' '[:lower:]' | sed 's/[^a-z0-9_-]/-/g; s/^-*//; s/-*$//')"
+  [ -n "$slug" ] || die "cannot derive a skill name; pass --name"
+  outdir="$repo/.pstack/verify-$slug"
+
+  cd "$repo" || die "cannot enter $repo"
+  detect_stack
+  local rows
+  rows="$( { make_rows build "$BUILD_CMDS"; make_rows test "$TEST_CMDS"; make_rows lint "$LINT_CMDS"; } )"
+  [ -z "$rows" ] && rows="| - | _none detected_ | - |"
+
+  if [ "$dry" -eq 1 ]; then
+    say "repo: $repo"
+    say "skill: verify-$slug"
+    say "out: $outdir"
+    printf '%s\n' "$rows"
+    [ -n "$DEV_CMD" ] && say "dev: $DEV_CMD"
+    printf '%s\n' "$NOTES"
+    return 0
+  fi
+  if [ -e "$outdir" ] && [ "$force" -ne 1 ]; then
+    die "$outdir exists; pass --force to replace it"
+  fi
+  [ "$force" -eq 1 ] && rm -rf "$outdir"
+  mkdir -p "$outdir/scripts" "$outdir/features"
+
+  local build_block test_block lint_block line n
+  build_block="# no build command detected"
+  if [ -n "$BUILD_CMDS" ]; then
+    build_block=""
+    n=0
+    while IFS= read -r line; do
+      [ -z "$line" ] && continue
+      n=$((n + 1)); [ "$n" -gt 1 ] && build_block+="run build$n $line"$'\n' || build_block+="run build $line"$'\n'
+    done <<< "$BUILD_CMDS"
+  fi
+  test_block="# no test command detected"
+  if [ -n "$TEST_CMDS" ]; then
+    test_block=""
+    n=0
+    while IFS= read -r line; do
+      [ -z "$line" ] && continue
+      n=$((n + 1)); [ "$n" -gt 1 ] && test_block+="run test$n $line"$'\n' || test_block+="run test $line"$'\n'
+    done <<< "$TEST_CMDS"
+  fi
+  lint_block="# no lint command detected"
+  if [ -n "$LINT_CMDS" ]; then
+    lint_block=""
+    n=0
+    while IFS= read -r line; do
+      [ -z "$line" ] && continue
+      n=$((n + 1)); [ "$n" -gt 1 ] && lint_block+="run lint$n $line"$'\n' || lint_block+="run lint $line"$'\n'
+    done <<< "$LINT_CMDS"
+  fi
+
+  python3 - "$PKG_DIR/templates/verify-SKILL.md.tpl" "$outdir/SKILL.md" \
+    "$slug" "$app" "$repo" "$(date +%Y-%m-%d)" "$VERSION" "$rows" "$NOTES" \
+    "${DEV_CMD:-_none detected_}" <<'PY'
+import sys
+tpl, out = sys.argv[1], sys.argv[2]
+slug, app, repo, date, version, rows, notes, dev = sys.argv[3:11]
+text = open(tpl, encoding="utf-8").read()
+for key, val in {
+    "{{SLUG}}": slug, "{{APP}}": app, "{{REPO}}": repo, "{{DATE}}": date,
+    "{{VERSION}}": version, "{{BUILD_ROWS}}": rows.rstrip("\n"),
+    "{{NOTES}}": notes.rstrip("\n"), "{{DEV}}": dev,
+}.items():
+    text = text.replace(key, val)
+open(out, "w", encoding="utf-8").write(text)
+PY
+
+  python3 - "$PKG_DIR/templates/verify.sh.tpl" "$outdir/scripts/verify.sh" \
+    "$repo" "$app" "$(date +%Y-%m-%d)" "$VERSION" \
+    "$build_block" "$test_block" "$lint_block" <<'PY'
+import sys
+tpl, out, repo, app, date, version, b, t, l = sys.argv[1:10]
+text = open(tpl, encoding="utf-8").read()
+for key, val in {
+    "{{REPO}}": repo, "{{APP}}": app, "{{DATE}}": date, "{{VERSION}}": version,
+    "{{BUILD_BLOCK}}": b.rstrip("\n"), "{{TEST_BLOCK}}": t.rstrip("\n"),
+    "{{LINT_BLOCK}}": l.rstrip("\n"),
+}.items():
+    text = text.replace(key, val)
+open(out, "w", encoding="utf-8").write(text)
+PY
+  chmod +x "$outdir/scripts/verify.sh"
+
+  if [ ! -f "$outdir/features/README.md" ]; then
+    cat > "$outdir/features/README.md" <<EOF
+# Feature map
+
+| Feature | File | What proves it works |
+| --- | --- | --- |
+| TODO(agent) | \`features/<name>.md\` | TODO(agent) |
+
+Seed the top three to five user-facing features. Each file answers: what it is, how a user reaches it,
+how to drive it, the observable end state, and gotchas.
+EOF
+  fi
+
+  say "generated $outdir"
+  say "  SKILL.md, scripts/verify.sh, features/README.md"
+  [ -n "$DEV_CMD" ] && say "  dev command detected: $DEV_CMD"
+  say "next: fill every TODO(agent) in SKILL.md, then run the script once."
+}
+
+cmd_verify_run() {
+  local repo="${1:-.}" script
+  [ -d "$repo" ] || die "not a directory: $repo"
+  script="$(ls -1d "$repo"/.pstack/verify-*/scripts/verify.sh 2>/dev/null | head -1 || true)"
+  [ -n "$script" ] || die "no .pstack/verify-*/scripts/verify.sh under $repo (run: pstack verify init $repo)"
+  say "running $script"
+  "$script"
+  return $?
+}
+
+cmd_pulse() {
+  local query="" source="all" limit=50 from="" outdir=""
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --source) shift; source="${1:-all}" ;;
+      --source=*) source="${1#--source=}" ;;
+      --limit) shift; limit="${1:-50}" ;;
+      --limit=*) limit="${1#--limit=}" ;;
+      --from) shift; from="${1:-}" ;;
+      --from=*) from="${1#--from=}" ;;
+      --out) shift; outdir="${1:-}" ;;
+      --out=*) outdir="${1#--out=}" ;;
+      -*) die "unknown option: $1" ;;
+      *) query="$1" ;;
+    esac
+    shift
+  done
+  [ -n "$query" ] || die "usage: pstack pulse <query> [--source x|github|all] [--limit N] [--from file.json]"
+  case "$source" in x|github|all) ;; *) die "--source must be x, github, or all" ;; esac
+  [[ "$limit" =~ ^[0-9]+$ ]] || die "--limit must be a number"
+  [ "$limit" -lt 10 ] && limit=10
+  [ "$limit" -gt 100 ] && limit=100
+
+  local slug
+  slug="$(printf '%s' "$query" | tr '[:upper:]' '[:lower:]' | sed -E 's/[^a-z0-9]+/-/g; s/^-*//; s/-*$//')"
+  [ -z "$outdir" ] && outdir="$HOME/.pstack/pulse/$(date +%Y%m%dT%H%M%S)-$slug"
+  mkdir -p "$outdir" || die "cannot create $outdir"
+
+  local x_status="skipped" gh_status="skipped" x_count=0 gh_count=0 enc
+  enc="$(jq -rn --arg v "$query" '$v|@uri')"
+
+  if [ -n "$from" ]; then
+    [ -f "$from" ] || die "no such file: $from"
+    cp "$from" "$outdir/manual.json"
+    x_status="manual"; x_count="$(jq 'if type=="array" then length elif .data then (.data|length) else 0 end' "$from" 2>/dev/null || echo 0)"
+  else
+    if [ "$source" = "x" ] || [ "$source" = "all" ]; then
+      if [ -z "${X_BEARER_TOKEN:-}" ]; then
+        x_status="skipped (no X_BEARER_TOKEN)"
+      else
+        curl -sS -m 20 -H "Authorization: Bearer $X_BEARER_TOKEN" \
+          "https://api.x.com/2/tweets/search/recent?query=$enc&max_results=$limit&tweet.fields=created_at,public_metrics,lang&expansions=author_id&user.fields=username,verified" \
+          -o "$outdir/x.json" || x_status="error (curl)"
+        if [ -s "$outdir/x.json" ] && jq -e '.data' "$outdir/x.json" >/dev/null 2>&1; then
+          x_count="$(jq '.data|length' "$outdir/x.json")"
+          x_status="ok"
+        elif [ -s "$outdir/x.json" ]; then
+          x_status="error ($(jq -r '.detail // .title // .errors[0].message // "api error"' "$outdir/x.json" 2>/dev/null | head -1))"
+        fi
+      fi
+    fi
+    if [ "$source" = "github" ] || [ "$source" = "all" ]; then
+      if [ -n "${GITHUB_TOKEN:-}" ]; then
+        curl -sS -m 20 -H "Accept: application/vnd.github+json" -H "Authorization: Bearer $GITHUB_TOKEN" \
+          "https://api.github.com/search/issues?q=$enc&per_page=$limit&sort=reactions" \
+          -o "$outdir/github.json" || gh_status="error (curl)"
+      else
+        curl -sS -m 20 -H "Accept: application/vnd.github+json" \
+          "https://api.github.com/search/issues?q=$enc&per_page=$limit&sort=reactions" \
+          -o "$outdir/github.json" || gh_status="error (curl)"
+      fi
+      if [ -s "$outdir/github.json" ] && jq -e '.items' "$outdir/github.json" >/dev/null 2>&1; then
+        gh_count="$(jq '.items|length' "$outdir/github.json")"
+        gh_status="ok"
+      elif [ -s "$outdir/github.json" ]; then
+        gh_status="error ($(jq -r '.message // "api error"' "$outdir/github.json" 2>/dev/null | head -1))"
+      fi
+    fi
+  fi
+
+  local digest="$outdir/digest.md"
+  {
+    echo "# pulse: $query"
+    echo
+    echo "- generated: $(date '+%Y-%m-%d %H:%M:%S %Z')"
+    if [ "$x_status" = "ok" ] || [ "$x_status" = "manual" ]; then
+      echo "- x: $x_status ($x_count items)"
+    else
+      echo "- x: $x_status"
+    fi
+    if [ "$gh_status" = "ok" ]; then
+      echo "- github: ok ($gh_count items)"
+    else
+      echo "- github: $gh_status"
+    fi
+    echo
+    if [ -f "$outdir/x.json" ]; then
+      echo "## X, by likes"
+      echo
+      echo "| likes | author | date | text | link |"
+      echo "| --- | --- | --- | --- | --- |"
+      jq -r --argjson n "$limit" '
+        (.data // []) as $d | (.includes.users // []) as $u |
+        [ $d[] | . as $t | ($u | map(select(.id == $t.author_id)) | .[0]) as $a |
+          { likes: ($t.public_metrics.like_count // 0),
+            user: ($a.username // "unknown"),
+            date: ($t.created_at // ""),
+            text: (($t.text // "") | gsub("[\n\r]+"; " ") | gsub("\\|"; "\\\\|")),
+            url: ("https://x.com/\($a.username // "i")/status/\($t.id)") } ]
+        | sort_by(-.likes) | .[:$n][]
+        | "| \(.likes) | @\(.user) | \(.date[0:10]) | \(.text[0:200]) | \(.url) |"
+      ' "$outdir/x.json" 2>/dev/null || true
+      echo
+    fi
+    if [ -f "$outdir/github.json" ]; then
+      echo "## GitHub issues, by reactions"
+      echo
+      echo "| state | title | comments | reactions | created | link |"
+      echo "| --- | --- | --- | --- | --- | --- |"
+      jq -r --argjson n "$limit" '
+        (.items // []) | sort_by(-(.reactions.total_count // 0)) | .[:$n][]
+        | "| \(.state) | \(.title | gsub("\\|"; "\\\\|")) | \(.comments) | \(.reactions.total_count // 0) | \(.created_at[0:10]) | \(.html_url) |"
+      ' "$outdir/github.json" 2>/dev/null || true
+      echo
+    fi
+    if [ -f "$outdir/manual.json" ]; then
+      echo "## Manual input"
+      echo
+      echo "| source | author | date | text | link |"
+      echo "| --- | --- | --- | --- | --- |"
+      jq -r '
+        (if type=="array" then . else (.data // []) end)[]
+        | "| \(.source // "manual") | \(.author // .user // "?") | \(.date // .created_at // "") | \((.text // "") | gsub("[\n\r]+";" ") | .[0:200]) | \(.url // "") |"
+      ' "$outdir/manual.json" 2>/dev/null || true
+      echo
+    fi
+    echo "## Buckets"
+    echo
+    echo "| bucket | test |"
+    echo "| --- | --- |"
+    echo "| recurring, independent | 3+ unrelated users report the same effect |"
+    echo "| single report | one user, one setup, no corroboration |"
+    echo "| vendor claim | author or seller, no runnable artifact |"
+    echo "| reproduced locally | you ran it and saw the effect |"
+    echo
+    echo "Only the first and last justify changing a default. Then write the adoption brief in the pstack-pulse skill."
+  } > "$digest"
+
+  say "digest: $digest"
+  [ "$x_status" = "skipped (no X_BEARER_TOKEN)" ] && say "note: X not read (no X_BEARER_TOKEN). github: $gh_status."
+  case "$x_status$gh_status" in
+    *"ok"*|*"manual"*) return 0 ;;
+    *) say "no source returned data"; return 3 ;;
+  esac
+}
+
+cmd_rules() {
+  local sub="${1:-}"; shift || true
+  [ "$sub" = "install" ] || die "usage: pstack rules install [claude|cursor|all] [--budget large|medium|small] [--dry-run]"
+  local target="all" budget="large" dry=0
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --budget) shift; budget="${1:-large}" ;;
+      --budget=*) budget="${1#--budget=}" ;;
+      --dry-run) dry=1 ;;
+      -*) die "unknown option: $1" ;;
+      *) target="$1" ;;
+    esac
+    shift
+  done
+  case "$budget" in large|medium|small) ;; *) die "--budget must be large, medium, or small" ;; esac
+  case "$target" in claude|cursor|all) ;; *) die "target must be claude, cursor, or all" ;; esac
+
+  local hi mid lo
+  case "$budget" in
+    large)  hi="xhigh"; mid="high"; lo="medium" ;;
+    medium) hi="high";  mid="medium"; lo="low" ;;
+    small)  hi="medium"; mid="low"; lo="low" ;;
+  esac
+
+  write_rule() {
+    local path="$1" kind="$2" body
+    if [ "$kind" = "claude" ]; then
+      body="# pstack-any model roles (generated $(date +%Y-%m-%d))
+# budget: $budget ($hi)
+# One line per role. Delete a line to use the skill default.
+# \`inherit-parent\` runs the role on the session model.
+feature, refactoring: opus $hi
+bug-fix: opus $hi
+perf-issue: opus $hi
+judgment and prose: opus $hi
+verification: opus $mid
+swarm workers: opus $mid
+review panel: opus $mid, sonnet $mid"
+    elif [ "$kind" = "cursor" ]; then
+      body="---
+description: pstack-any per-role model choices
+alwaysApply: true
+---
+# pstack-any model roles (generated $(date +%Y-%m-%d))
+# budget: $budget ($hi)
+# One line per role. Delete a line to use the skill default.
+# \`inherit-parent\` runs the role on the parent chat model.
+feature, refactoring: inherit-parent $hi
+bug-fix: inherit-parent $hi
+perf-issue: inherit-parent $hi
+judgment and prose: inherit-parent $hi
+verification: inherit-parent $mid
+swarm workers: inherit-parent $mid
+review panel: inherit-parent $mid"
+    else
+      body="# pstack-any model roles (generated $(date +%Y-%m-%d))
+# budget: $budget ($hi)
+# Harness-neutral fallback for agents with no per-role rule file.
+feature, refactoring: inherit-parent
+bug-fix: inherit-parent
+perf-issue: inherit-parent
+judgment and prose: inherit-parent
+verification: inherit-parent
+swarm workers: inherit-parent
+review panel: inherit-parent"
+    fi
+    if [ "$dry" -eq 1 ]; then
+      say "--- would write $path"
+      printf '%s\n' "$body"
+      return 0
+    fi
+    mkdir -p "$(dirname "$path")"
+    printf '%s\n' "$body" > "$path"
+    say "wrote $path"
+  }
+
+  if [ "$target" = "claude" ] || [ "$target" = "all" ]; then write_rule "$HOME/.claude/rules/pstack-models.md" claude; fi
+  if [ "$target" = "cursor" ] || [ "$target" = "all" ]; then write_rule "$HOME/.cursor/rules/pstack-any.mdc" cursor; fi
+  write_rule "$HOME/.pstack/models.md" generic
+}
+
+cmd_principles() {
+  local f="$PKG_DIR/skills/pstack-any/references/principles.md"
+  [ -f "$f" ] || f="$PKG_DIR/skills/pstack-any/PRINCIPLES.md"
+  [ -f "$f" ] || die "missing $f"
+  if [ $# -eq 0 ]; then cat "$f"; return 0; fi
+  local out
+  out="$(grep -n -i -A3 -- "$1" "$f" || true)"
+  [ -n "$out" ] && printf '%s\n' "$out" || die "no principle matching: $1"
+}
+
+cmd_playbook() {
+  local f="$PKG_DIR/skills/pstack-any/references/playbooks.md"
+  [ -f "$f" ] || f="$PKG_DIR/skills/pstack-any/PLAYBOOKS.md"
+  [ -f "$f" ] || die "missing $f"
+  if [ $# -eq 0 ]; then
+    grep '^## ' "$f" | sed 's/^## //'
+    return 0
+  fi
+  local out
+  out="$(awk -v pat="## $1" '$0==pat{f=1;next} f&&/^## /{exit} f' "$f")"
+  [ -n "$out" ] && printf '%s\n' "$out" || die "no playbook: $1"
+}
+
+route_text() {
+  local q hub
+  hub="$HOME/Desktop/skillHUB"
+  q="$(printf '%s' "$1" | tr '[:upper:]' '[:lower:]')"
+  case "$q" in
+    *为什么*|*为何*|*当初*|*why*|*决策*)
+      printf 'why\t%s/why/SKILL.md\n' "$hub"; return 0 ;;
+    *怎么跑*|*怎么工作*|*怎么实现*|*该放哪*|*哪个包*|*哪一层*|*架构*|*how\ does*|*how\ do*|*how\ is*)
+      printf 'how\t%s/how/SKILL.md\n' "$hub"; return 0 ;;
+    *复述*|*理解对*|*我的意思*|*in\ your\ own\ words*)
+      printf 'in-your-own-words\t%s/in-your-own-words/SKILL.md\n' "$hub"; return 0 ;;
+    *讲懂*|*教会*|*teach*|*解释给*)
+      printf 'teach\t%s/teach/SKILL.md\n' "$hub"; return 0 ;;
+    *行话*|*术语*|*专业词*|*怎么称呼*|*reframe*)
+      printf 'reframe\t%s/reframe/SKILL.md\n' "$hub"; return 0 ;;
+    *做得更深*|*深化*|*sharpen*|*重写*prompt*)
+      printf 'sharpen\t%s/sharpen/SKILL.md\n' "$hub"; return 0 ;;
+    *)
+      printf 'none\t%s/skills/pstack-any/PLAYBOOKS.md\n' "$PKG_DIR"; return 1 ;;
+  esac
+}
+
+playbook_text() {
+  local q
+  q="$(printf '%s' "$1" | tr '[:upper:]' '[:lower:]')"
+  case "$q" in
+    *bug*|*报错*|*崩溃*|*坏了*|*不工作*|*复现*|*crash*|*broken*)
+      printf 'bug-fix\n' ;;
+    *性能*|*变慢*|*太慢*|*延迟*|*耗时*|*perf*)
+      printf 'perf-issue\n' ;;
+    *重构*|*refactor*|*行为不变*|*结构调整*)
+      printf 'refactoring\n' ;;
+    *新功能*|*加功能*|*新增功能*|*feature*)
+      printf 'feature\n' ;;
+    *对比*|*评测*|*评估*|*哪个好*|*eval*)
+      printf 'eval\n' ;;
+    *原型*|*prototype*|*试做*|*验证设计*)
+      printf 'prototype\n' ;;
+    *盯*|*babysit*|*review\ thread*)
+      printf 'babysit\n' ;;
+    *进程*|*内存*|*线上*|*运行时*|*forensics*)
+      printf 'runtime-forensics\n' ;;
+    *接手*|*上次*|*继续之前*|*pickup*)
+      printf 'session-pickup\n' ;;
+    *上线*|*发布*|*合入主干*|*ship*)
+      printf 'shipping\n' ;;
+    *开pr*|*提交pr*|*open\ a\ pr*)
+      printf 'opening-a-pr\n' ;;
+    *一直跑*|*不要停*|*自动跑完*|*autonomous*)
+      printf 'autonomous-run\n' ;;
+    *多阶段*|*分阶段*|*排期*|*multi-phase*)
+      printf 'multi-phase-plan\n' ;;
+    *暂停*|*先停*|*保存进度*|*pause*)
+      printf 'pause-safely\n' ;;
+    *技能*|*skill*)
+      printf 'authoring-a-skill\n' ;;
+    *指标*|*分数*|*刷分*|*hillclimb*)
+      printf 'hillclimb\n' ;;
+    *查清*|*搞清*|*怎么回事*|*为什么*|*调查*|*investigat*)
+      printf 'investigation\n' ;;
+    *)
+      printf 'none\n'; return 1 ;;
+  esac
+}
+
+cmd_harness() {
+  local name="${1:-}"
+  if [ -z "$name" ]; then
+    say "adapters:"
+    for f in "$PKG_DIR"/adapters/*.md; do
+      [ -f "$f" ] && say "  $(basename "$f" .md)"
+    done
+    say "usage: pstack harness <name>"
+    return 0
+  fi
+  for f in "$PKG_DIR/adapters/$name.md" "$PKG_DIR/adapters/$name"*; do
+    [ -f "$f" ] && { cat "$f"; return 0; }
+  done
+  die "no adapter: $name"
+}
+
+cmd_route() {
+  if [ "${1:-}" = "--playbook" ]; then
+    shift || true
+    if [ "${1:-}" = "--test" ]; then
+      local pcases=(
+        "修一下登录崩溃的 bug|bug-fix"
+        "这个接口性能太慢|perf-issue"
+        "把结构重构成两层|refactoring"
+        "加一个新功能支持导出|feature"
+        "对比两个 prompt 哪个好|eval"
+        "先写个原型验证这个设计|prototype"
+        "线上进程内存一直涨|runtime-forensics"
+        "接手上次没做完的活|session-pickup"
+      )
+      local c want got bad=0
+      for c in "${pcases[@]}"; do
+        want="${c##*|}"
+        got="$(playbook_text "${c%|*}" || true)"
+        if [ "$got" = "$want" ]; then
+          say "PASS $want  <- ${c%|*}"
+        else
+          say "FAIL want=$want got=$got  <- ${c%|*}"
+          bad=$((bad + 1))
+        fi
+      done
+      [ "$bad" -eq 0 ] && say "playbook-route: ${#pcases[@]}/${#pcases[@]}" || say "playbook-route: $bad failure(s)"
+      return "$bad"
+    fi
+    [ $# -gt 0 ] || die "usage: pstack route --playbook <sentence> | pstack route --playbook --test"
+    local out
+    out="$(playbook_text "$*" || true)"
+    if [ "$out" = "none" ]; then
+      say "none; no playbook matched. Run investigation first, then re-route."
+      return 0
+    fi
+    say "$out"
+    return 0
+  fi
+  if [ "${1:-}" = "--test" ]; then
+    local cases=(
+      "为什么当初选这个方案|why"
+      "这个模块该放哪个包|how"
+      "我要做的其实是 X，你复述一下|in-your-own-words"
+      "讲懂我这套调度|teach"
+      "这行话怎么说|reframe"
+      "这活怎么做得更深|sharpen"
+    )
+    local c want got bad=0
+    for c in "${cases[@]}"; do
+      want="${c##*|}"
+      got="$(route_text "${c%|*}" | cut -f1)"
+      if [ "$got" = "$want" ]; then
+        say "PASS $want  <- ${c%|*}"
+      else
+        say "FAIL want=$want got=$got  <- ${c%|*}"
+        bad=$((bad + 1))
+      fi
+    done
+    [ "$bad" -eq 0 ] && say "route: 6/6" || say "route: $bad failure(s)"
+    return "$bad"
+  fi
+  [ $# -gt 0 ] || die "usage: pstack route <sentence> | pstack route --test | pstack route --playbook <sentence> | pstack route --playbook --test"
+  local out
+  out="$(route_text "$*")" || { say "$out"; say "no understanding skill matched; route with PLAYBOOKS.md"; return 0; }
+  say "$out"
+}
+
+cmd_brief() {
+  cat <<'EOF'
+# Goal brief
+
+1. Goal: what is broken, or what you want. One sentence.
+2. Done when: a checkable predicate. pass/fail, not "better".
+3. Evidence I want: the command output, artifact path, or before/after number.
+4. Known: repro steps, error line, job id, links.
+5. Constraints: "reproduce first", "do not change behaviour", "do not deploy".
+
+Leave out: how to do it, and your guessed cause.
+
+Examples
+
+  /pstack the CSV export drops the last row after a retry, job 4812. Reproduce first, then fix.
+  Done when a 60k-row fixture exports every row. Show me row counts before and after.
+
+  /pstack new task. Why does the cache survive logout? Do not change code.
+
+  /pstack I am going to bed. Keep going until every fixture passes. Keep a decision log.
+EOF
+}
+
+cmd_lint() {
+  local bad=0 f term name expected
+  local -a deny=( '\.cursor' '\.mdc' 'subagent_type' 'AskQuestion' 'Bugbot' 'Automations' '/loop' 'Task tool' 'poteto-agent' )
+  for f in "$PKG_DIR"/skills/*/SKILL.md; do
+    [ -f "$f" ] || continue
+    name="$(basename "$(dirname "$f")")"
+    expected="$(sed -n 's/^name: *//p' "$f" | head -1)"
+    if [ "$name" != "$expected" ]; then
+      say "LINT frontmatter name '$expected' != directory '$name' ($f)"
+      bad=1
+    fi
+    for term in "${deny[@]}"; do
+      if grep -n -E -- "$term" "$f" | grep -v -E 'HARNESS\.md|Skip(ped)? in' >/dev/null 2>&1; then
+        say "LINT harness term /$term/ in $f"
+        bad=1
+      fi
+    done
+  done
+  [ "$bad" -eq 0 ] && say "lint: ok" || say "lint: $bad issue(s)"
+  return "$bad"
+}
+
+main() {
+  local cmd="${1:-}"; shift || true
+  case "$cmd" in
+    install)      cmd_install "$@" ;;
+    sync)         cmd_sync "$@" ;;
+    uninstall)    cmd_uninstall "$@" ;;
+    status)       cmd_status ;;
+    doctor)       cmd_doctor ;;
+    verify)
+      local sub="${1:-}"; shift || true
+      case "$sub" in
+        init) cmd_verify_init "$@" ;;
+        run)  cmd_verify_run "$@" ;;
+        *)    die "usage: pstack verify init|run" ;;
+      esac ;;
+    pulse)        cmd_pulse "$@" ;;
+    rules)        cmd_rules "$@" ;;
+    panel)        cmd_panel "$@" ;;
+    principles)   cmd_principles "$@" ;;
+    playbook)     cmd_playbook "$@" ;;
+    route)        cmd_route "$@" ;;
+    brief)        cmd_brief ;;
+    harness)      cmd_harness "$@" ;;
+    lint)         cmd_lint ;;
+    version|--version|-v) say "pstack-any $VERSION" ;;
+    ""|-h|--help|help) usage ;;
+    *)            usage; exit 2 ;;
+  esac
+}
+
+main "$@"
